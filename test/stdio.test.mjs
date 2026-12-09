@@ -83,3 +83,52 @@ test('newline and Content-Length frames can be processed in one stdio session', 
   assert.equal(responses.length, 1);
   assert.equal(responses[0].id, 2);
 });
+
+// Issue #5: the server is intentionally lenient about the MCP lifecycle (see README, "Lifecycle").
+test('stdio server answers ping, tools/list and tools/call before initialize (intentionally lenient)', async () => {
+  const run = await runServerInput(ndjsonInput([
+    { jsonrpc: '2.0', id: 'p', method: 'ping' },
+    { jsonrpc: '2.0', id: 'l', method: 'tools/list' },
+    {
+      jsonrpc: '2.0',
+      id: 'c',
+      method: 'tools/call',
+      params: { name: 'audit_json', arguments: { json: '{"__proto__":{"x":1}}' } },
+    },
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+  ]));
+
+  assert.equal(run.code, 0);
+  assert.equal(run.stderr, '');
+  const responses = parseNdjson(run.stdout);
+  // Three requests, three responses; the notification gets none.
+  assert.deepEqual(responses.map((message) => message.id), ['p', 'l', 'c']);
+  assert.ok(responses.every((message) => message.error === undefined));
+  assert.deepEqual(responses[0].result, {});
+  assert.equal(responses[1].result.tools.length, 10);
+  assert.equal(responses[2].result.isError, false);
+  assert.equal(responses[2].result.structuredContent.ok, false);
+});
+
+test('stdio server behaves the same after initialize as before it (issue #5)', async () => {
+  const call = (id) => ({
+    jsonrpc: '2.0',
+    id,
+    method: 'tools/call',
+    params: { name: 'audit_json', arguments: { json: '{"__proto__":{"x":1}}' } },
+  });
+  const run = await runServerInput(ndjsonInput([
+    call(1),
+    initializeMessage(2),
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+    call(3),
+    { jsonrpc: '2.0', id: 4, method: 'ping' },
+  ]));
+
+  assert.equal(run.code, 0);
+  const responses = parseNdjson(run.stdout);
+  assert.deepEqual(responses.map((message) => message.id), [1, 2, 3, 4]);
+  assert.equal(responses[1].result.serverInfo.name, 'cage-mcp-server');
+  assert.deepEqual(responses[2].result, responses[0].result);
+  assert.deepEqual(responses[3].result, {});
+});
