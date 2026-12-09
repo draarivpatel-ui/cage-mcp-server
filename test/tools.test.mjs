@@ -282,3 +282,64 @@ test('invalid argument types and unknown envelope properties are rejected', asyn
     (error) => error.name === 'ToolInputError' && /unknown/.test(error.message),
   );
 });
+
+test('audit_headers accepts stronger or equivalent baseline values (issue #2)', async () => {
+  const strong = Object.fromEntries(
+    Object.entries(buildSecurityHeaders()).map(([name, value]) => [name.toLowerCase(), value]),
+  );
+  Object.assign(strong, {
+    'strict-transport-security': 'max-age=63072000; includeSubDomains; preload',
+    'x-content-type-options': 'NoSniff',
+    'referrer-policy': 'unsafe-url, strict-origin-when-cross-origin',
+    'cross-origin-opener-policy': 'same-origin-allow-popups',
+    'cross-origin-resource-policy': 'same-site',
+    'cross-origin-embedder-policy': 'credentialless',
+    'x-frame-options': 'SAMEORIGIN',
+    'permissions-policy': 'camera=(), microphone=(self), geolocation=()',
+  });
+  const result = await callTool('audit_headers', { headers: strong });
+  assert.deepEqual(result.weakHeaders, []);
+  assert.equal(result.ok, true);
+  assert.equal(typeof result.headerValueRules['Strict-Transport-Security'], 'string');
+  assert.equal(Object.hasOwn(result.headerValueRules, 'Content-Security-Policy'), false);
+});
+
+test('audit_headers reports each weak baseline value with a structured finding (issue #2)', async () => {
+  const base = Object.fromEntries(
+    Object.entries(buildSecurityHeaders()).map(([name, value]) => [name.toLowerCase(), value]),
+  );
+  const cases = [
+    ['strict-transport-security', 'max-age=300', 'Strict-Transport-Security'],
+    ['strict-transport-security', 'includeSubDomains', 'Strict-Transport-Security'],
+    ['strict-transport-security', 'max-age=abc', 'Strict-Transport-Security'],
+    ['x-content-type-options', 'sniff', 'X-Content-Type-Options'],
+    ['referrer-policy', 'unsafe-url', 'Referrer-Policy'],
+    ['referrer-policy', 'strict-origin, no-referrer-when-downgrade', 'Referrer-Policy'],
+    ['referrer-policy', 'bogus', 'Referrer-Policy'],
+    ['permissions-policy', 'camera=*, microphone=()', 'Permissions-Policy'],
+    ['cross-origin-opener-policy', 'unsafe-none', 'Cross-Origin-Opener-Policy'],
+    ['cross-origin-resource-policy', 'cross-origin', 'Cross-Origin-Resource-Policy'],
+    ['cross-origin-embedder-policy', 'unsafe-none', 'Cross-Origin-Embedder-Policy'],
+    ['x-frame-options', 'ALLOW-FROM https://evil.example', 'X-Frame-Options'],
+  ];
+  for (const [key, value, header] of cases) {
+    const result = await callTool('audit_headers', { headers: { ...base, [key]: value } });
+    assert.equal(result.ok, false, `${key}: ${value}`);
+    assert.equal(result.weakHeaders.length, 1, `${key}: ${value}`);
+    const [finding] = result.weakHeaders;
+    assert.equal(finding.header, header);
+    assert.equal(finding.value, value);
+    assert.equal(finding.baseline, buildSecurityHeaders()[header]);
+    assert.equal(typeof finding.reason, 'string');
+  }
+});
+
+test('audit_headers bounds the echoed weak value and still redacts Set-Cookie (issue #2)', async () => {
+  const secretValue = 'cookie-value-that-must-not-be-echoed';
+  const result = await callTool('audit_headers', {
+    headers: { 'x-frame-options': 'A'.repeat(4000) },
+    setCookie: `session=${secretValue}; Path=/; HttpOnly; Secure; SameSite=Lax`,
+  });
+  assert.equal(result.weakHeaders[0].value.length, 256);
+  assert.equal(JSON.stringify(result).includes(secretValue), false);
+});

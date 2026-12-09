@@ -139,6 +139,93 @@ function headerRecordFromInput(value) {
   return { headers, validationFindings };
 }
 
+// Bounded value comparisons for the non-CSP baseline headers (issue #2). A present header is weak
+// only when it is invalid or permissive in a way the rule names; a stronger or equivalent value
+// (a longer HSTS max-age, includeSubDomains, SAMEORIGIN, strict-origin-when-cross-origin, ...)
+// is not reported just because its text differs from the baseline.
+const HSTS_MIN_MAX_AGE = 31536000;
+const WEAK_REFERRER_POLICIES = new Set(['unsafe-url', 'no-referrer-when-downgrade']);
+const REFERRER_POLICIES = new Set([
+  'no-referrer',
+  'no-referrer-when-downgrade',
+  'origin',
+  'origin-when-cross-origin',
+  'same-origin',
+  'strict-origin',
+  'strict-origin-when-cross-origin',
+  'unsafe-url',
+]);
+
+const HEADER_VALUE_RULES = Object.freeze({
+  'Strict-Transport-Security': `max-age must be at least ${HSTS_MIN_MAX_AGE} seconds; includeSubDomains and preload are accepted`,
+  'X-Content-Type-Options': 'must be nosniff',
+  'Referrer-Policy':
+    'the effective (last recognised) policy must not be unsafe-url or no-referrer-when-downgrade, which send the full URL to other origins',
+  'Permissions-Policy': 'no feature restricted by the baseline may be granted to every origin (*)',
+  'Cross-Origin-Opener-Policy': 'must be same-origin or same-origin-allow-popups (not unsafe-none)',
+  'Cross-Origin-Resource-Policy': 'must be same-origin or same-site (not cross-origin)',
+  'Cross-Origin-Embedder-Policy': 'must be require-corp or credentialless (not unsafe-none)',
+  'X-Frame-Options': 'must be DENY or SAMEORIGIN (ALLOW-FROM is obsolete and ignored by browsers)',
+});
+
+function weakHeaderReason(name, rawValue, baselineValue) {
+  const value = rawValue.trim();
+  const lower = value.toLowerCase();
+  switch (name) {
+    case 'Strict-Transport-Security': {
+      const match = /(?:^|;)\s*max-age\s*=\s*"?(\d{1,12})"?\s*(?:;|$)/i.exec(value);
+      if (!match) return 'max-age is missing or not a number';
+      if (Number(match[1]) < HSTS_MIN_MAX_AGE) return `max-age ${match[1]} is below ${HSTS_MIN_MAX_AGE}`;
+      return null;
+    }
+    case 'X-Content-Type-Options':
+      return lower === 'nosniff' ? null : 'value is not nosniff';
+    case 'Referrer-Policy': {
+      const tokens = lower.split(',').map((t) => t.trim()).filter((t) => REFERRER_POLICIES.has(t));
+      if (tokens.length === 0) return 'no recognised referrer policy';
+      const effective = tokens[tokens.length - 1];
+      return WEAK_REFERRER_POLICIES.has(effective) ? `${effective} sends the full URL to other origins` : null;
+    }
+    case 'Permissions-Policy': {
+      const restricted = new Set(
+        baselineValue.split(',').map((d) => d.trim().split('=')[0].toLowerCase()).filter(Boolean),
+      );
+      const opened = [];
+      for (const directive of value.split(',')) {
+        const [feature, allowlist = ''] = directive.trim().split('=');
+        if (restricted.has(feature.trim().toLowerCase()) && /(?:^|[\s(])\*(?:[\s)]|$)/.test(allowlist.trim())) {
+          opened.push(feature.trim().toLowerCase());
+        }
+      }
+      return opened.length ? `grants ${opened.slice(0, 8).join(', ')} to every origin` : null;
+    }
+    case 'Cross-Origin-Opener-Policy':
+      return ['same-origin', 'same-origin-allow-popups'].includes(lower) ? null : 'policy is unsafe-none or invalid';
+    case 'Cross-Origin-Resource-Policy':
+      return ['same-origin', 'same-site'].includes(lower) ? null : 'policy is cross-origin or invalid';
+    case 'Cross-Origin-Embedder-Policy':
+      return ['require-corp', 'credentialless'].includes(lower) ? null : 'policy is unsafe-none or invalid';
+    case 'X-Frame-Options':
+      return ['deny', 'sameorigin'].includes(lower) ? null : 'value is not DENY or SAMEORIGIN';
+    default:
+      return null;
+  }
+}
+
+function weakBaselineHeaders(headers, baseline) {
+  const findings = [];
+  for (const [name, baselineValue] of Object.entries(baseline)) {
+    if (name === 'Content-Security-Policy' || !Object.hasOwn(HEADER_VALUE_RULES, name)) continue;
+    const supplied = headers.get(name.toLowerCase());
+    if (supplied === undefined) continue;
+    const reason = weakHeaderReason(name, supplied.value, baselineValue);
+    if (reason !== null) {
+      findings.push({ header: name, value: supplied.value.slice(0, 256), baseline: baselineValue, reason });
+    }
+  }
+  return findings;
+}
+
 function auditHeaders(rawArgs) {
   const args = assertArgumentsObject(rawArgs);
   assertOnlyKeys(args, ['headers', 'csp', 'setCookie']);
@@ -151,6 +238,7 @@ function auditHeaders(rawArgs) {
 
   const baseline = buildSecurityHeaders();
   const missingRecommendedHeaders = Object.keys(baseline).filter((name) => !headers.has(name.toLowerCase()));
+  const weakHeaders = weakBaselineHeaders(headers, baseline);
 
   const cspHeader = explicitCsp ?? headers.get('content-security-policy')?.value;
   let cspAudit = null;
@@ -188,11 +276,18 @@ function auditHeaders(rawArgs) {
 
   const cspOk = cspAudit === null || cspAudit.ok === true;
   const cookiesOk = cookieAudits.every((audit) => audit.ok === true);
-  const ok = validationFindings.length === 0 && missingRecommendedHeaders.length === 0 && cspOk && cookiesOk;
+  const ok =
+    validationFindings.length === 0 &&
+    missingRecommendedHeaders.length === 0 &&
+    weakHeaders.length === 0 &&
+    cspOk &&
+    cookiesOk;
 
   return {
     ok,
     missingRecommendedHeaders,
+    weakHeaders,
+    headerValueRules: HEADER_VALUE_RULES,
     validationFindings,
     cspAudit,
     cookieAudits,

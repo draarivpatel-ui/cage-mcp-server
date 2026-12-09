@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, and this project adheres to Semantic Versioning.
 
+## [Unreleased]
+
+### Added
+
+- `audit_headers` reports present but weak non-CSP baseline headers in `weakHeaders` (`{ header, value, baseline, reason }`) and documents the comparison rules in `headerValueRules`; stronger or equivalent values are not reported (#2).
+
 ## [1.0.0] - 2026-11-27
 
 ### Added
