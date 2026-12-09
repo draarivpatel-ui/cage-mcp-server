@@ -282,3 +282,48 @@ test('invalid argument types and unknown envelope properties are rejected', asyn
     (error) => error.name === 'ToolInputError' && /unknown/.test(error.message),
   );
 });
+
+test('lint_security_code rejects Windows device names and unsafe filenames before touching the filesystem (issue #4)', async () => {
+  const devices = ['CON', 'PRN', 'AUX', 'NUL', 'COM1', 'COM9', 'LPT1', 'LPT9'];
+  const hostile = [
+    ...devices,
+    ...devices.map((name) => name.toLowerCase()),
+    'con.txt',
+    'Con.Txt',
+    'aux.mjs',
+    'nul.tar.gz',
+    'com1.js',
+    'lpt9.md',
+    'snippet.',
+    'snippet..',
+    'snippet. ',
+    'snippet ',
+    '.',
+    '..',
+    '../escape.mjs',
+    'dir/snippet.mjs',
+    'dir\\snippet.mjs',
+    '..\\escape.mjs',
+    'C:\\temp\\x.mjs',
+    'C:snippet.mjs',
+    '/etc/passwd',
+    'snippet.mjs\u0000.txt',
+    'snippet.mjs:stream',
+    'snip*pet.mjs',
+  ];
+  for (const filename of hostile) {
+    await assert.rejects(
+      callTool('lint_security_code', { code: 'export const x = 1;\n', filename }),
+      (error) => error.name === 'ToolInputError' && error.field === 'filename',
+      JSON.stringify(filename),
+    );
+  }
+});
+
+test('lint_security_code keeps accepting .mcp.json and ordinary portable names (issue #4)', async () => {
+  for (const filename of ['.mcp.json', 'snippet.mjs', 'console.js', 'nullable.ts', 'com10.js', 'lpt0.txt', 'auxiliary.py']) {
+    const result = await callTool('lint_security_code', { code: 'export const x = 1;\n', filename });
+    assert.equal(result.ok, true, filename);
+    assert.equal(result.scannedFilename, filename);
+  }
+});
