@@ -42,6 +42,7 @@ const MAX_SNIPPET_BYTES = 1024 * 1024;
 const MAX_FINDINGS_RETURNED = 200;
 const MAX_ZIP_ENTRIES_RETURNED = 100;
 const MAX_BASE64_ARCHIVE_CHARS = 1024 * 1024;
+const MAX_LOG_WORK_CHARS = 1024 * 1024;
 
 function errorPayload(error) {
   return packageErrorPayload(error);
@@ -899,8 +900,10 @@ function redactLog(rawArgs) {
   try {
     if (hasText) {
       const text = stringValue(args.text, { maxLength: 262144, label: 'text' });
-      const sanitized = sanitizeLogLine(text, lineOptions);
-      const redacted = redactSecrets(sanitized, shared);
+      // Same order as structured records: mask, clean, mask again, and shorten last.
+      const masked = redactSecrets(text, shared);
+      const cleaned = sanitizeLogLine(masked, { ...lineOptions, maxLength: MAX_LOG_WORK_CHARS });
+      const redacted = sanitizeLogLine(redactSecrets(cleaned, shared), lineOptions);
       return {
         ok: true,
         kind: 'text',
