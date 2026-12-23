@@ -4,10 +4,14 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { buildSecurityHeaders } from 'headersafe';
+
 import { handleJsonRpcMessage } from '../src/server.mjs';
 import { callTool } from '../src/tools.mjs';
 
 const request = (name, args) => ({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name, arguments: args } });
+const goodCsp = "default-src 'none'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+const goodCookie = '__Host-a=b; Path=/; Secure; HttpOnly; SameSite=Lax';
 
 test('names every object has are not tools', async () => {
   for (const name of ['toString', 'constructor', 'valueOf', '__proto__', 'hasOwnProperty']) {
@@ -50,6 +54,29 @@ test('lint_security_code applies the GitHub Actions rules to workflow files', as
   const compose = await callTool('lint_security_code', { code: 'services:\n  web:\n    image: nginx\n', filename: 'compose.yml' });
   assert.equal(compose.ok, true);
   assert.equal(compose.findingsTotal, 0);
+});
+
+test('audit_headers judges only what it was given', async () => {
+  const csp = await callTool('audit_headers', { csp: goodCsp });
+  assert.equal(csp.ok, true);
+  assert.deepEqual(csp.missingRecommendedHeaders, []);
+  assert.equal((await callTool('audit_headers', { setCookie: goodCookie })).ok, true);
+  assert.equal((await callTool('audit_headers', { csp: 'default-src *' })).ok, false);
+
+  const { 'Content-Security-Policy': baselineCsp, ...rest } = buildSecurityHeaders();
+  assert.equal((await callTool('audit_headers', { headers: rest, csp: baselineCsp })).ok, true);
+  const missing = await callTool('audit_headers', { headers: rest });
+  assert.deepEqual(missing.missingRecommendedHeaders, ['Content-Security-Policy']);
+});
+
+test('audit_headers does not skip a header because a second one was given', async () => {
+  const headers = { ...buildSecurityHeaders() };
+  const twoCookies = await callTool('audit_headers', { headers: { ...headers, 'Set-Cookie': 'a=b' }, setCookie: goodCookie });
+  assert.equal(twoCookies.cookieAudits.length, 2);
+  assert.equal(twoCookies.ok, false);
+  const twice = await callTool('audit_headers', { headers: { ...headers, 'x-frame-options': 'ALLOWALL', 'X-Frame-Options': 'DENY' } });
+  assert.equal(twice.ok, false);
+  assert.ok(twice.validationFindings.some((finding) => finding.code === 'CAGE_MCP_DUPLICATE_HEADER'));
 });
 
 test('audit_path reports encoded traversal unless asked not to', async () => {

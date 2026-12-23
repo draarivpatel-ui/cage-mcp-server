@@ -127,6 +127,14 @@ function headerRecordFromInput(value) {
     try {
       assertSafeHeaderName(name, `headers.${name}`);
       assertSafeHeaderValue(rawValue, `headers.${name}`);
+      if (headers.has(name.toLowerCase())) {
+        validationFindings.push({
+          header: name,
+          code: 'CAGE_MCP_DUPLICATE_HEADER',
+          reason: 'the same header was given more than once in different letter case',
+        });
+        continue;
+      }
       headers.set(name.toLowerCase(), { name, value: rawValue });
     } catch (error) {
       validationFindings.push({
@@ -246,7 +254,11 @@ function auditHeaders(rawArgs) {
   const validationFindings = [...headerInput.validationFindings];
 
   const baseline = buildSecurityHeaders();
-  const missingRecommendedHeaders = Object.keys(baseline).filter((name) => !headers.has(name.toLowerCase()));
+  // A policy or cookie sent on its own says nothing about the other headers of the response.
+  const missingRecommendedHeaders = args.headers === undefined
+    ? []
+    : Object.keys(baseline).filter((name) => !headers.has(name.toLowerCase())
+      && !(name === 'Content-Security-Policy' && explicitCsp !== undefined));
   const weakHeaders = weakBaselineHeaders(headers, baseline);
 
   const cspHeader = explicitCsp ?? headers.get('content-security-policy')?.value;
@@ -264,9 +276,8 @@ function auditHeaders(rawArgs) {
     setCookieInputs = Array.isArray(args.setCookie)
       ? stringArray(args.setCookie, { label: 'setCookie', maxItems: 20, maxLength: 8192, minLength: 1 })
       : [stringValue(args.setCookie, { minLength: 1, maxLength: 8192, label: 'setCookie' })];
-  } else if (headers.has('set-cookie')) {
-    setCookieInputs = [headers.get('set-cookie').value];
   }
+  if (headers.has('set-cookie')) setCookieInputs.push(headers.get('set-cookie').value);
 
   const cookieAudits = [];
   for (const setCookie of setCookieInputs) {
