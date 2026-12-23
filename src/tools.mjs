@@ -84,7 +84,7 @@ function auditPath(rawArgs) {
   const root = absoluteRoot(optionalString(args, 'root', { minLength: 1, maxLength: 4096 }) ?? '/sandbox');
   const options = {
     root,
-    decodeCheck: optionalBoolean(args, 'decodeCheck') ?? false,
+    decodeCheck: optionalBoolean(args, 'decodeCheck') ?? true,
     maxPathLength: optionalInteger(args, 'maxPathLength', { min: 1, max: 8192 }) ?? 4096,
   };
 

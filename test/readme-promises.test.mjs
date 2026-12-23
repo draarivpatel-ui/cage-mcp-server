@@ -52,6 +52,14 @@ test('lint_security_code applies the GitHub Actions rules to workflow files', as
   assert.equal(compose.findingsTotal, 0);
 });
 
+test('audit_path reports encoded traversal unless asked not to', async () => {
+  for (const input of ['%2e%2e/etc/passwd', '%252e%252e/etc/passwd']) {
+    assert.equal((await callTool('audit_path', { path: input })).ok, false, input);
+    assert.equal((await callTool('audit_path', { path: input, decodeCheck: false })).ok, true, input);
+  }
+  assert.equal((await callTool('audit_path', { path: 'docs/my%20file.txt' })).ok, true);
+});
+
 test('audit_path never resolves against the folder the server runs in', async () => {
   const foreignRoot = os.platform() === 'win32' ? '/srv' : 'C:\\srv';
   const result = await callTool('audit_path', { path: 'a.txt', root: foreignRoot }).catch((error) => error);
