@@ -315,8 +315,8 @@ function validateRequestId(message) {
   return { present: true, valid: false, id: null };
 }
 
-function invalidRequest(message, detail) {
-  return jsonRpcError(null, JSON_RPC_INVALID_REQUEST, 'Invalid Request', { reason: detail ?? message });
+function invalidRequest(id, reason) {
+  return jsonRpcError(id, JSON_RPC_INVALID_REQUEST, 'Invalid Request', { reason });
 }
 
 function toolSuccess(payload) {
@@ -370,20 +370,22 @@ function initializeResult(params) {
 
 export async function handleJsonRpcMessage(message) {
   if (!isPlainObject(message)) return invalidRequest(null, 'message must be one JSON-RPC object');
-  if (message.jsonrpc !== '2.0') return invalidRequest(null, 'jsonrpc must be exactly "2.0"');
-  if (typeof message.method !== 'string' || message.method.length === 0 || message.method.length > 128) {
-    return invalidRequest(null, 'method must be a non-empty bounded string');
-  }
 
+  // Read the id first. A client matches an answer to its request by id and waits forever without it.
   const idState = validateRequestId(message);
   if (!idState.valid) return invalidRequest(null, 'id must be a string, safe integer or null');
   const isNotification = !idState.present;
   const id = idState.id;
 
+  if (message.jsonrpc !== '2.0') return invalidRequest(id, 'jsonrpc must be exactly "2.0"');
+  if (typeof message.method !== 'string' || message.method.length === 0 || message.method.length > 128) {
+    return invalidRequest(id, 'method must be a non-empty bounded string');
+  }
+
   try {
     assertNoDangerousKeys(message);
   } catch (error) {
-    return invalidRequest(null, error.message);
+    return invalidRequest(id, error.message);
   }
 
   if (message.method.startsWith('notifications/')) {

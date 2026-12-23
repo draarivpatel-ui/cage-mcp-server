@@ -62,7 +62,7 @@ function requireOne(object, keys) {
 }
 
 function absoluteRoot(value) {
-  if (!path.isAbsolute(value) && !/^[A-Za-z]:[\\/]/.test(value) && !value.startsWith('\\\\')) {
+  if (!path.isAbsolute(value)) {
     throw new ToolInputError('root must be an absolute path so the audit never resolves against the server working directory', 'root');
   }
   return value;
@@ -1097,21 +1097,32 @@ async function lintSecurityCode(rawArgs) {
   const temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'cage-mcp-lint-'));
   try {
     await fs.chmod(temporaryDirectory, 0o700);
-    const snippetPath = path.join(temporaryDirectory, filename);
+    // sentinel-lint knows a workflow by its folder, so a YAML file is scanned from there.
+    const isWorkflow = /\.ya?ml$/i.test(filename) && !/^action\.ya?ml$/i.test(filename);
+    const snippetDirectory = isWorkflow ? path.join(temporaryDirectory, '.github', 'workflows') : temporaryDirectory;
+    await fs.mkdir(snippetDirectory, { recursive: true, mode: 0o700 });
+    const snippetPath = path.join(snippetDirectory, filename);
     await fs.writeFile(snippetPath, code, { encoding: 'utf8', mode: 0o600 });
     const result = await scan({
-      root: snippetPath,
+      root: isWorkflow ? temporaryDirectory : snippetPath,
       config: {
         failOn: 'off',
         include: [],
         exclude: [],
-        rules: {},
+        // About a whole repository, not about one snippet.
+        rules: { 'repo/missing-security-policy': 'off' },
         plugins: [],
         maxFileSize,
         maxFiles: 1,
       },
     });
-    const findings = limitedFindings(result.findings);
+    const findings = limitedFindings(result.findings.map((finding) => ({ ...finding, file: filename })));
+    if (result.summary.filesScanned !== 1) {
+      return auditFailure({
+        code: 'CAGE_MCP_SNIPPET_NOT_SCANNED',
+        reason: 'the snippet was not scanned, usually because it is larger than maxFileSize',
+      }, { diagnostics: result.diagnostics, summary: result.summary, scannedFilename: null });
+    }
     return {
       ok: true,
       findings: findings.items,
@@ -1325,7 +1336,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
 ]);
 
 export async function callTool(name, rawArguments) {
-  const handler = TOOL_HANDLERS[name];
+  const handler = Object.hasOwn(TOOL_HANDLERS, name) ? TOOL_HANDLERS[name] : undefined;
   if (handler === undefined) {
     const error = new ToolInputError(`unknown tool "${name}"`, 'name');
     error.unknownTool = true;

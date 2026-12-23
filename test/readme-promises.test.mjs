@@ -1,0 +1,60 @@
+// What the README promises about results: unsafe input is never reported as ok, and every request gets its answer.
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+
+import { handleJsonRpcMessage } from '../src/server.mjs';
+import { callTool } from '../src/tools.mjs';
+
+const request = (name, args) => ({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name, arguments: args } });
+
+test('names every object has are not tools', async () => {
+  for (const name of ['toString', 'constructor', 'valueOf', '__proto__', 'hasOwnProperty']) {
+    const response = await handleJsonRpcMessage(request(name, {}));
+    assert.equal(response.error?.code, -32602, name);
+    assert.equal(response.error.data.unknownTool, true, name);
+  }
+});
+
+test('a refused request keeps its id, so the client is not left waiting', async () => {
+  const pollution = JSON.parse('{"record":{"constructor":"x"}}');
+  assert.equal((await handleJsonRpcMessage(request('redact_log', pollution))).id, 7);
+  assert.equal((await handleJsonRpcMessage({ jsonrpc: '2.1', id: 'a', method: 'ping' })).id, 'a');
+  assert.equal((await handleJsonRpcMessage({ jsonrpc: '2.0', id: 3 })).id, 3);
+  assert.equal((await handleJsonRpcMessage({ jsonrpc: '2.0', id: { bad: true }, method: 'ping' })).id, null);
+});
+
+test('lint_security_code does not say ok for code it did not scan', async () => {
+  const code = 'eval(input);\n';
+  const skipped = await callTool('lint_security_code', { code, maxFileSize: 5 });
+  assert.equal(skipped.ok, false);
+  assert.equal(skipped.error.code, 'CAGE_MCP_SNIPPET_NOT_SCANNED');
+  assert.equal((await callTool('lint_security_code', { code: 'const a = 1;\n' })).ok, true);
+});
+
+test('lint_security_code applies the GitHub Actions rules to workflow files', async () => {
+  const code = [
+    'on: pull_request_target', 'permissions: write-all', 'jobs:', '  a:', '    runs-on: ubuntu-latest', '    steps:',
+    '      - uses: some/action@main', '      - run: echo "${{ github.event.pull_request.title }}"', ''
+  ].join('\n');
+  for (const filename of ['ci.yml', 'release.yaml']) {
+    const result = await callTool('lint_security_code', { code, filename });
+    const rules = result.findings.map((finding) => finding.ruleId);
+    for (const rule of ['actions/script-injection', 'actions/unpinned-action', 'actions/write-all-permissions']) {
+      assert.ok(rules.includes(rule), `${filename} ${rule}`);
+    }
+    assert.ok(result.findings.every((finding) => finding.file === filename));
+    assert.equal(rules.includes('repo/missing-security-policy'), false);
+  }
+  const compose = await callTool('lint_security_code', { code: 'services:\n  web:\n    image: nginx\n', filename: 'compose.yml' });
+  assert.equal(compose.ok, true);
+  assert.equal(compose.findingsTotal, 0);
+});
+
+test('audit_path never resolves against the folder the server runs in', async () => {
+  const foreignRoot = os.platform() === 'win32' ? '/srv' : 'C:\\srv';
+  const result = await callTool('audit_path', { path: 'a.txt', root: foreignRoot }).catch((error) => error);
+  if (os.platform() === 'win32') assert.equal(path.isAbsolute(result.resolvedPath), true);
+  else assert.equal(result.name, 'ToolInputError');
+});
