@@ -1,10 +1,59 @@
 # cage-mcp-server
 
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/draarivpatel-ui/cage-mcp-server/badge)](https://securityscorecards.dev/viewer/?uri=github.com/draarivpatel-ui/cage-mcp-server)
+This is a small server that gives an AI coding assistant ten security checks: file paths, HTTP headers, redirects, `.env` text, cookies, ZIP files, logs, CORS rules, JSON and source code. It runs on your computer, makes no network requests and uses no AI model.
 
-`cage-mcp-server` is an offline Model Context Protocol server that gives AI coding assistants deterministic application-security guardrails. It exposes ten bounded MCP tools backed directly by ten published npm security packages: `sentinel-lint`, `pathcage`, `headersafe`, `redirectcage`, `envcage`, `cookiecage`, `zipcage`, `logcage`, `corscage`, and `jsoncage`.
+It speaks the Model Context Protocol (MCP) over stdio. Each check comes from a published npm package: `sentinel-lint`, `pathcage`, `headersafe`, `redirectcage`, `envcage`, `cookiecage`, `zipcage`, `logcage`, `corscage` and `jsoncage`.
 
-The server speaks JSON-RPC 2.0 over stdio. It supports the newline-delimited framing used by MCP stdio clients and strict `Content-Length` framing for harnesses that use that transport style.
+## Quick start
+
+Node.js 18 or newer is required. For Claude Code:
+
+```sh
+claude mcp add cage-security -- npx -y cage-mcp-server@1.0.0
+```
+
+Other clients are under [MCP client configuration](#mcp-client-configuration). To try it without a client, send it two lines yourself:
+
+```sh
+printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"example-client","version":"1.0.0"}}}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"audit_json","arguments":{"json":"{\"__proto__\":{\"x\":1}}"}}}' \
+  | npx -y cage-mcp-server@1.0.0
+```
+
+The second answer carries this in `structuredContent`:
+
+```json
+{
+  "ok": false,
+  "findings": [
+    {
+      "code": "JSONCAGE_PROTOTYPE_KEY",
+      "message": "prototype pollution key rejected",
+      "position": 1,
+      "key": "__proto__"
+    }
+  ],
+  "stats": {
+    "bytes": 21,
+    "maxDepthObserved": 2,
+    "totalNodes": 3,
+    "duplicateKeysFound": 0,
+    "dangerousKeysFound": 1,
+    "unsafeIntegersFound": 0,
+    "loneSurrogatesFound": 0
+  }
+}
+```
+
+## Limits
+
+- A clean result means the rules found nothing. It does not prove the code or setting is secure.
+- `lint_security_code` has rules for JavaScript, TypeScript, HTML, Vue, Svelte, GitHub Actions YAML and MCP config files. In any other language it only looks for hardcoded tokens. The `filename` decides which rules run.
+- For `lint_security_code`, `ok: true` means the scan ran. Read `findingsTotal` to see whether it found something.
+- `audit_path` looks only at the text of the path. It does not follow symlinks.
+- `audit_env` judges values by the name of the key. It does not notice a password inside a `DATABASE_URL`.
+- This README describes the current source. Version 1.0.0 on npm is older. It does not have `weakHeaders` yet, for example. See the [changelog](CHANGELOG.md).
 
 ## Security model
 
@@ -15,13 +64,8 @@ The server speaks JSON-RPC 2.0 over stdio. It supports the newline-delimited fra
 - **Filesystem minimization:** the server never reads or writes caller-selected paths. The only filesystem write is a mode-0600 temporary source snippet in the operating-system temporary directory for `lint_security_code`; it is removed in a `finally` block before the tool returns. ZIP archives are inspected in memory and never extracted.
 - **Secret minimization:** dotenv values are never returned. Parsed Cookie values are redacted. Set-Cookie audit values are redacted. Use `redact_log` before putting potentially sensitive log data into a model transcript.
 - **Fail-closed framing:** malformed JSON, invalid UTF-8, duplicate length headers, unsupported headers, oversized frames and prototype-pollution keys produce bounded JSON-RPC errors rather than process crashes.
-- **Static analysis limits:** findings are deterministic guardrails, not proof that an application is secure. They complement review, testing and runtime controls.
 
-## Install and run
-
-Node.js 18 or newer is required.
-
-From a source checkout:
+## Run from source
 
 ```sh
 npm ci
@@ -111,8 +155,8 @@ Refresh the MCP server list after saving.
 
 | MCP tool | Backing package | Purpose | Required input |
 | --- | --- | --- | --- |
-| `audit_path` | `pathcage` | Lexically resolve a path inside an absolute root and report traversal, encoded traversal and length violations. No filesystem access. | `path` |
-| `audit_headers` | `headersafe` | Validate header names and values, audit CSP and Set-Cookie strings, and compare supplied headers with a strict baseline: missing ones in `missingRecommendedHeaders`, present but weak ones (short HSTS `max-age`, `X-Frame-Options` other than `DENY`/`SAMEORIGIN`, permissive cross-origin or referrer policies, ...) in `weakHeaders` as `{ header, value, baseline, reason }`, with the comparison rules in `headerValueRules`. Stronger values are not reported. | one of `headers`, `csp`, `setCookie` |
+| `audit_path` | `pathcage` | Lexically resolve a path inside an absolute root and report traversal, encoded traversal and length violations. No filesystem access. Percent-encoded text is decoded for the check unless `decodeCheck` is `false`. | `path` |
+| `audit_headers` | `headersafe` | Validate header names and values, audit CSP and Set-Cookie strings, and compare supplied headers with a strict baseline: missing ones in `missingRecommendedHeaders`, present but weak ones (short HSTS `max-age`, `X-Frame-Options` other than `DENY`/`SAMEORIGIN`, permissive cross-origin or referrer policies, ...) in `weakHeaders` as `{ header, value, baseline, reason }`, with the comparison rules in `headerValueRules`. Stronger values are not reported. Missing headers are reported only when `headers` is given. | one of `headers`, `csp`, `setCookie` |
 | `audit_redirect` | `redirectcage` | Evaluate relative or absolute redirect targets against explicit origin, host, protocol, query, fragment and blocked-path policy. | `target` |
 | `audit_env` | `envcage` | Parse dotenv text without expansion or interpolation, optionally validate a schema, and report secret hygiene without returning values. | `dotenv` |
 | `audit_cookie` | `cookiecage` | Parse Cookie headers with duplicate and encoding protection, or serialize a hardened Set-Cookie header. | `mode` plus mode fields |
@@ -122,37 +166,11 @@ Refresh the MCP server list after saving.
 | `audit_json` | `jsoncage` | Inspect JSON text for duplicate keys, prototype-pollution keys, excess depth or size, unsafe numbers, Unicode hazards and NUL hazards. | `json` |
 | `lint_security_code` | `sentinel-lint` | Scan one bounded source snippet for dangerous eval and HTML sinks, command-injection patterns, hardcoded credential shapes, insecure MCP configuration and risky GitHub Actions patterns. | `code` |
 
-Every tool accepts a JSON object and returns both MCP text content and structured content. An unsafe audit result normally has `ok: false`; it is not a tool execution failure. `isError: true` is reserved for operational failures inside the tool.
+Every tool accepts a JSON object and returns both MCP text content and structured content. An unsafe result from an audit tool has `ok: false`; it is not a tool execution failure. So does a snippet that `lint_security_code` could not scan. `isError: true` is reserved for operational failures inside the tool.
 
 ## Lifecycle
 
 Clients should send `initialize` first, as the MCP lifecycle expects. The server is intentionally lenient, though: `ping`, `tools/list` and `tools/call` are answered normally before `initialize`, and the answers are the same after it. Every tool is offline and stateless, and `initialize` negotiates nothing the tools depend on, so enforcing the order would add state without protecting anything. Notifications, including `notifications/initialized`, never receive a response. `initialize` itself must be a request with an id.
-
-## Example JSON-RPC exchange
-
-Newline-delimited stdio:
-
-```json
-{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"example-client","version":"1.0.0"}}}
-{"jsonrpc":"2.0","method":"notifications/initialized"}
-{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"audit_json","arguments":{"json":"{\"__proto__\":{\"x\":1}}"}}}
-```
-
-The final response has a structured result similar to:
-
-```json
-{
-  "ok": false,
-  "findings": [
-    {
-      "code": "JSONCAGE_PROTOTYPE_KEY",
-      "message": "prototype pollution key rejected",
-      "position": 1,
-      "key": "__proto__"
-    }
-  ]
-}
-```
 
 ## Registry metadata
 
