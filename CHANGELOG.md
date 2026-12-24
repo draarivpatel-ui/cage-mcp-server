@@ -6,13 +6,12 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 
 ## [Unreleased]
 
-## [1.1.0] - 2026-12-23
+## [1.1.0] - 2026-12-24
 
 ### Security
 
 - `redact_log` could leave a secret, or the first part of one, readable in its result when it was given `text`. It shortened and escaped the text before it looked for secrets. It now looks for secrets first and shortens last. Everybody who uses `redact_log` with `text` should upgrade. Look again at logs that were cleaned with 1.0.0 before you share them, and replace any secret that is still readable in one.
-- `redact_log` now removes terminal colour codes before it looks for secrets, in `text` and in `record`. With a code in front of a secret or inside it, the secret could stay readable.
-- `redact_log` now uses `logcage` 1.0.1. It also masks very long tokens, cookie headers inside JSON text, list items named in `redactPaths`, and email and IPv4 addresses at the end of a sentence.
+- `redact_log` now uses `logcage` 1.0.2. In `text` and in `record`, terminal colour codes, invisible characters and line breaks written as `\n` no longer hide a secret. It also masks `Digest` and other schemes in `Authorization` and `Proxy-Authorization` headers, very long tokens, cookie headers inside JSON text, list items named in `redactPaths`, and email and IPv4 addresses at the end of a sentence.
 - `redact_log` no longer keeps the server busy for a long time on some long texts.
 
 ### Added
@@ -42,6 +41,7 @@ These change answers you may rely on:
 
 - `lint_security_code` reports `ok: false` when the snippet was not scanned, for example because it is larger than `maxFileSize`. That result has no `scannedFilename`.
 - `lint_security_code` applies the GitHub Actions rules to any `.yml` or `.yaml` snippet, not only `action.yml`.
+- A `Content-Length` message gives the same result however the client splits its writes, and the 8 KiB header limit holds for every header (#19). Thanks to [@atirupati7](https://github.com/atirupati7).
 - Names such as `toString` are refused as unknown tools.
 - A refused request is answered with its own `id` instead of `null`.
 - `audit_path` refuses a root that is not absolute on the system the server runs on.

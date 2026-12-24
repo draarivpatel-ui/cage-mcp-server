@@ -24,7 +24,7 @@ test('redact_log masks text with line breaks and control characters', async () =
   assert.equal(hidden.redacted.includes('a1B2'), false);
 });
 
-test('redact_log masks secrets in coloured logs', async () => {
+test('redact_log masks secrets in coloured logs and written line breaks', async () => {
   const esc = '\u001b';
   const token = `ghp_${'a1B2'.repeat(9)}`;
   const inputs = [
@@ -33,6 +33,12 @@ test('redact_log masks secrets in coloured logs', async () => {
     `first\n${esc}[1mCookie: id=a1B2a1B2a1B2`,
     `${token.slice(0, 28)}${esc}[31m${token.slice(28)}`,
     `Authorization: Bearer ${token.slice(4, 14)}${esc}[0m${token.slice(14)}`,
+    `INFO${esc}[0m${token}`,
+    `first\n\u009b32m${token}`,
+    `${esc}]8;;https://example.test${esc}\\${token}${esc}]8;;${esc}\\`,
+    `first\\npassword=a1B2a1B2a1B2`,
+    `{"log":"\\u001b[32m${token}\\u001b[0m\\n"}`,
+    'Proxy-Authorization: Digest username="u", response="a1B2a1B2a1B2"',
   ];
   for (const input of inputs) {
     for (const args of [{ text: input }, { text: input, mode: 'strip' }, { record: { line: input } }]) {
@@ -42,4 +48,6 @@ test('redact_log masks secrets in coloured logs', async () => {
   }
   const split = await callTool('redact_log', { text: `${token.slice(0, 28)}\u200b${token.slice(28)}`, mode: 'strip' });
   assert.equal(split.redacted, '[REDACTED]');
+  const plain = await callTool('redact_log', { text: `${esc}[32mINFO${esc}[0m user bob logged in\n` });
+  assert.equal(plain.redacted, 'INFO user bob logged in\\n');
 });
