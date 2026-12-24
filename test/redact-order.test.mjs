@@ -51,3 +51,20 @@ test('redact_log masks secrets in coloured logs and written line breaks', async 
   const plain = await callTool('redact_log', { text: `${esc}[32mINFO${esc}[0m user bob logged in\n` });
   assert.equal(plain.redacted, 'INFO user bob logged in\\n');
 });
+
+test('redact_log masks a key and its value after an authorization name', async () => {
+  const lines = [
+    ['check authorization: password: a1B2a1B2', 'check authorization: password: [REDACTED]'],
+    ['Failed authorization: api_key: a1B2a1B2', 'Failed authorization: api_key: [REDACTED]'],
+    ['authorization: token = a1B2a1B2', 'authorization: token = [REDACTED]'],
+    ['Failed authorization: set-cookie: sid=a1B2a1B2', 'Failed authorization: set-cookie: [REDACTED]'],
+    ['Authorization: a1B2a1B2', 'Authorization: [REDACTED]'],
+    ['authorization: role-based', 'authorization: role-based'],
+  ];
+  for (const [input, expected] of lines) {
+    for (const mode of ['escape', 'strip']) {
+      assert.equal((await callTool('redact_log', { text: input, mode })).redacted, expected);
+      assert.equal((await callTool('redact_log', { record: { line: input }, mode })).redacted.line, expected);
+    }
+  }
+});
