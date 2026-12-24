@@ -60,7 +60,7 @@ The second answer carries this in `structuredContent`:
 
 - **Offline and deterministic:** the server makes no network requests and does not depend on a model, a cloud API or a remote scanner.
 - **No command execution:** tool input is never evaluated, passed to a shell or executed as source. `lint_security_code` writes a snippet only so `sentinel-lint` can scan it as data.
-- **Tightly bounded:** JSON-RPC frames are limited to 2 MiB, header blocks to 8 KiB, and every tool applies stricter input limits before calling a security package.
+- **Tightly bounded:** JSON-RPC frames are limited to 2 MiB, header text (excluding its terminating blank line) to 8 KiB, and every tool applies stricter input limits before calling a security package.
 - **Prototype-pollution resistant:** `__proto__`, `constructor` and `prototype` keys are rejected in the JSON-RPC envelope before arguments are used. JSON text supplied as a string can still be audited for those keys by `audit_json`.
 - **Filesystem minimization:** the server never reads or writes caller-selected paths. The only filesystem write is a mode-0600 temporary source snippet in the operating-system temporary directory for `lint_security_code`; it is removed in a `finally` block before the tool returns. ZIP archives are inspected in memory and never extracted.
 - **Secret minimization:** dotenv values are never returned. Parsed Cookie values are redacted. Set-Cookie audit values are redacted. Use `redact_log` before putting potentially sensitive log data into a model transcript.
