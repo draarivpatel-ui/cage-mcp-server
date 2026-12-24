@@ -9,7 +9,7 @@ It speaks the Model Context Protocol (MCP) over stdio. Each check comes from a p
 Node.js 18 or newer is required. For Claude Code:
 
 ```sh
-claude mcp add cage-security -- npx -y cage-mcp-server@1.0.0
+claude mcp add cage-security -- npx -y cage-mcp-server@1.1.0
 ```
 
 Other clients are under [MCP client configuration](#mcp-client-configuration). To try it without a client, send it two lines yourself:
@@ -18,7 +18,7 @@ Other clients are under [MCP client configuration](#mcp-client-configuration). T
 printf '%s\n' \
   '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"example-client","version":"1.0.0"}}}' \
   '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"audit_json","arguments":{"json":"{\"__proto__\":{\"x\":1}}"}}}' \
-  | npx -y cage-mcp-server@1.0.0
+  | npx -y cage-mcp-server@1.1.0
 ```
 
 The second answer carries this in `structuredContent`:
@@ -49,11 +49,12 @@ The second answer carries this in `structuredContent`:
 ## Limits
 
 - A clean result means the rules found nothing. It does not prove the code or setting is secure.
-- `lint_security_code` has rules for JavaScript, TypeScript, HTML, Vue, Svelte, GitHub Actions YAML and MCP config files. In any other language it only looks for hardcoded tokens. The `filename` decides which rules run.
+- `lint_security_code` has rules for JavaScript, TypeScript, HTML, Vue, Svelte, GitHub Actions YAML, Dockerfiles, Compose files, MCP config files and agent instruction files such as `AGENTS.md`. In any other file it only looks for hardcoded tokens. The `filename` decides which rules run.
 - For `lint_security_code`, `ok: true` means the scan ran. Read `findingsTotal` to see whether it found something.
 - `audit_path` looks only at the text of the path. It does not follow symlinks.
 - `audit_env` judges values by the name of the key. It does not notice a password inside a `DATABASE_URL`.
-- This README describes the current source. Version 1.0.0 on npm is older. It does not have `weakHeaders` yet, for example. See the [changelog](CHANGELOG.md).
+- `redact_log` finds the secret shapes it knows, sensitive key names and the values you pass in `extraSecrets`. Read its output before you share it.
+- Version 1.0.0 has a security fault in `redact_log` and gives different default answers. See the [changelog](CHANGELOG.md).
 
 ## Security model
 
@@ -78,14 +79,14 @@ The process intentionally writes no startup banner. MCP clients own stdin and st
 
 ## MCP client configuration
 
-The examples use the intended npm executable `cage-mcp-server@1.0.0`. Pinning the exact version prevents a future package release from being selected silently.
+The examples use the npm executable `cage-mcp-server@1.1.0`. Pinning the exact version prevents a future package release from being selected silently.
 
 ### Claude Code
 
 CLI registration:
 
 ```sh
-claude mcp add cage-security -- npx -y cage-mcp-server@1.0.0
+claude mcp add cage-security -- npx -y cage-mcp-server@1.1.0
 ```
 
 Equivalent project-scoped `.mcp.json`:
@@ -95,7 +96,7 @@ Equivalent project-scoped `.mcp.json`:
   "mcpServers": {
     "cage-security": {
       "command": "npx",
-      "args": ["-y", "cage-mcp-server@1.0.0"]
+      "args": ["-y", "cage-mcp-server@1.1.0"]
     }
   }
 }
@@ -106,7 +107,7 @@ Equivalent project-scoped `.mcp.json`:
 CLI registration:
 
 ```sh
-codex mcp add cage-security -- npx -y cage-mcp-server@1.0.0
+codex mcp add cage-security -- npx -y cage-mcp-server@1.1.0
 ```
 
 Equivalent `~/.codex/config.toml` entry:
@@ -114,7 +115,7 @@ Equivalent `~/.codex/config.toml` entry:
 ```toml
 [mcp_servers.cage-security]
 command = "npx"
-args = ["-y", "cage-mcp-server@1.0.0"]
+args = ["-y", "cage-mcp-server@1.1.0"]
 startup_timeout_sec = 10
 tool_timeout_sec = 30
 ```
@@ -128,7 +129,7 @@ Add this server to the Cursor MCP configuration:
   "mcpServers": {
     "cage-security": {
       "command": "npx",
-      "args": ["-y", "cage-mcp-server@1.0.0"]
+      "args": ["-y", "cage-mcp-server@1.1.0"]
     }
   }
 }
@@ -143,7 +144,7 @@ Open the MCP config file from the Cascade MCP menu and add:
   "mcpServers": {
     "cage-security": {
       "command": "npx",
-      "args": ["-y", "cage-mcp-server@1.0.0"]
+      "args": ["-y", "cage-mcp-server@1.1.0"]
     }
   }
 }
@@ -166,7 +167,9 @@ Refresh the MCP server list after saving.
 | `audit_json` | `jsoncage` | Inspect JSON text for duplicate keys, prototype-pollution keys, excess depth or size, unsafe numbers, Unicode hazards and NUL hazards. | `json` |
 | `lint_security_code` | `sentinel-lint` | Scan one bounded source snippet for dangerous eval and HTML sinks, command-injection patterns, hardcoded credential shapes, insecure MCP configuration and risky GitHub Actions patterns. | `code` |
 
-Every tool accepts a JSON object and returns both MCP text content and structured content. An unsafe result from an audit tool has `ok: false`; it is not a tool execution failure. So does a snippet that `lint_security_code` could not scan. `isError: true` is reserved for operational failures inside the tool.
+Every tool accepts a JSON object and returns both MCP text content and structured content. An unsafe audit result normally has `ok: false`; it is not a tool execution failure. `isError: true` is reserved for operational failures inside the tool.
+
+`lint_security_code` also has `ok: false` when it could not scan the snippet.
 
 ## Lifecycle
 
