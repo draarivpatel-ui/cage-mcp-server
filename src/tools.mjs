@@ -1123,19 +1123,27 @@ async function lintSecurityCode(rawArgs) {
         failOn: 'off',
         include: [],
         exclude: [],
-        // About a whole repository, not about one snippet.
-        rules: { 'repo/missing-security-policy': 'off' },
+        rules: {
+          // About a whole repository, not about one snippet.
+          'repo/missing-security-policy': 'off',
+          // YAML without jobs is not a workflow, so it has no permissions to declare.
+          ...(isWorkflow && !/\bjobs["']?\s*:/.test(code) ? { 'actions/missing-permissions': 'off' } : {}),
+        },
         plugins: [],
         maxFileSize,
         maxFiles: 1,
       },
     });
-    const findings = limitedFindings(result.findings.map((finding) => ({ ...finding, file: filename })));
+    const findings = limitedFindings(result.findings.map((finding) => ({
+      ...finding,
+      file: filename,
+      ...(finding.related === undefined ? {} : { related: finding.related.map((entry) => ({ ...entry, file: filename })) }),
+    })));
     if (result.summary.filesScanned !== 1) {
       return auditFailure({
         code: 'CAGE_MCP_SNIPPET_NOT_SCANNED',
         reason: 'the snippet was not scanned, usually because it is larger than maxFileSize',
-      }, { diagnostics: result.diagnostics, summary: result.summary, scannedFilename: null });
+      }, { diagnostics: result.diagnostics, summary: result.summary });
     }
     return {
       ok: true,

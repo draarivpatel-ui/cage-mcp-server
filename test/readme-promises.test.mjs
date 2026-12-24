@@ -34,6 +34,7 @@ test('lint_security_code does not say ok for code it did not scan', async () => 
   const skipped = await callTool('lint_security_code', { code, maxFileSize: 5 });
   assert.equal(skipped.ok, false);
   assert.equal(skipped.error.code, 'CAGE_MCP_SNIPPET_NOT_SCANNED');
+  assert.equal(Object.hasOwn(skipped, 'scannedFilename'), false);
   assert.equal((await callTool('lint_security_code', { code: 'const a = 1;\n' })).ok, true);
 });
 
