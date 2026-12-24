@@ -6,6 +6,17 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-24
+
+### Security
+
+- `redact_log` uses `logcage` 1.0.3. 1.1.0 could leave a secret readable in some more forms, for example `Authorization: Token "..."`, a `Bearer` token that holds `|`, `"password"=>"..."`, names such as `DB_PASSWORD=...`, percent-encoded text, and GitLab, DigitalOcean and Telegram tokens. The [logcage changelog](https://github.com/draarivpatel-ui/logcage/blob/main/CHANGELOG.md) has the full list. Look again at logs that hold one of these, and replace the secret.
+
+### Changed
+
+- `lint_security_code` uses `sentinel-lint` 0.6.0, with 55 rules instead of 32. It can report findings in files that were clean before, for example a workflow that prints text from a pull request into a shell.
+- When only a part of the snippet could be read, `summary.complete` is `false` and `diagnostics` says why.
+
 ## [1.1.0] - 2026-12-24
 
 ### Security
