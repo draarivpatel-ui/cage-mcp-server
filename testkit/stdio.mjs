@@ -40,10 +40,11 @@ export function parseContentLengthFrames(stdoutBuffer) {
   return frames;
 }
 
-export async function runServerInput(input, { timeoutMs = 10000 } = {}) {
+export async function runServerInput(input, { timeoutMs = 10000, env = process.env } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [serverBin], {
       cwd: repoRoot,
+      env,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     const stdoutChunks = [];

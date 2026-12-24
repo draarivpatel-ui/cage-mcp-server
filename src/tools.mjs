@@ -1189,9 +1189,65 @@ const stringOrList = (maxLength = 512) => ({
 const booleanSchema = { type: 'boolean' };
 const integerSchema = (minimum, maximum) => ({ type: 'integer', minimum, maximum });
 
+// Output fields vary with audit failures and tool modes. Only `ok` is universal;
+// package-owned reports remain extensible rather than promising undocumented fields.
+const outputObject = { type: 'object', additionalProperties: true };
+const outputArray = { type: 'array', items: outputObject };
+const outputString = { type: 'string' };
+const outputCount = { type: 'integer', minimum: 0 };
+const nullableObject = { anyOf: [outputObject, { type: 'null' }] };
+const outputError = {
+  type: 'object',
+  properties: { code: outputString, reason: outputString },
+  additionalProperties: true,
+};
+const outputSchema = (properties) => ({
+  type: 'object',
+  description: 'Structured result for successful execution or a failed audit. Fields other than ok depend on the result and tool mode.',
+  required: ['ok'],
+  properties: { ok: booleanSchema, error: outputError, ...properties },
+  additionalProperties: true,
+});
+const OUTPUT_SCHEMAS = {
+  audit_path: outputSchema({
+    safe: booleanSchema, root: outputString, resolvedPath: outputString, inputLength: outputCount,
+  }),
+  audit_headers: outputSchema({
+    missingRecommendedHeaders: { type: 'array', items: outputString },
+    weakHeaders: outputArray, headerValueRules: outputObject, validationFindings: outputArray,
+    cspAudit: nullableObject, cookieAudits: outputArray, recommendedHeaders: outputObject, summary: outputObject,
+  }),
+  audit_redirect: outputSchema({ safe: booleanSchema, targetLength: outputCount, location: outputObject }),
+  audit_env: outputSchema({
+    parse: outputObject, validation: nullableObject, findings: outputArray, entries: outputArray,
+  }),
+  audit_cookie: outputSchema({
+    mode: { type: 'string', enum: ['parse', 'serialize'] }, cookieCount: outputCount,
+    cookies: outputArray, valuesRedacted: booleanSchema, serialized: outputString, serializedBytes: outputCount,
+  }),
+  audit_zip_entries: outputSchema({
+    safe: booleanSchema, findings: outputArray, totals: outputObject, entries: outputArray,
+    entriesReturned: { type: 'integer', minimum: 0, maximum: MAX_ZIP_ENTRIES_RETURNED },
+    entriesTruncated: booleanSchema,
+  }),
+  redact_log: outputSchema({
+    kind: { type: 'string', enum: ['text', 'record'] },
+    redacted: { description: 'Sanitized text or JSON-compatible record data; unsupported values may be replaced with markers.' },
+    inputLength: outputCount, outputLength: outputCount,
+  }),
+  audit_cors: outputSchema({ findings: outputArray, evaluation: nullableObject, policyError: nullableObject }),
+  audit_json: outputSchema({ findings: outputArray, stats: outputObject }),
+  lint_security_code: outputSchema({
+    findings: { type: 'array', items: outputObject, maxItems: MAX_FINDINGS_RETURNED },
+    findingsTotal: outputCount, findingsTruncated: booleanSchema, diagnostics: outputArray,
+    summary: outputObject, scannedFilename: outputString,
+  }),
+};
+
 export const TOOL_DEFINITIONS = Object.freeze([
   {
     name: 'audit_path',
+    outputSchema: OUTPUT_SCHEMAS.audit_path,
     title: 'Audit a path for traversal outside a root',
     description: 'Resolve a caller-supplied path inside an absolute root with pathcage and report traversal, encoded traversal, symlink-independent lexical escapes, and length violations. This is lexical and does not read the filesystem.',
     inputSchema: objectSchema({
@@ -1203,6 +1259,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   },
   {
     name: 'audit_headers',
+    outputSchema: OUTPUT_SCHEMAS.audit_headers,
     title: 'Audit HTTP security headers',
     description: 'Audit HTTP headers with headersafe, including CSP and Set-Cookie analysis, CRLF validation, and comparison against a strict security header baseline.',
     inputSchema: objectSchema({
@@ -1222,6 +1279,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   },
   {
     name: 'audit_redirect',
+    outputSchema: OUTPUT_SCHEMAS.audit_redirect,
     title: 'Audit a redirect target',
     description: 'Check a relative or absolute redirect target with redirectcage against explicit origin, host, protocol, query, fragment, dot-segment, and blocked-path policy.',
     inputSchema: objectSchema({
@@ -1248,6 +1306,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   },
   {
     name: 'audit_env',
+    outputSchema: OUTPUT_SCHEMAS.audit_env,
     title: 'Audit dotenv content',
     description: 'Parse dotenv text with envcage without shell expansion or interpolation, optionally validate it against a small schema DSL, and report secret hygiene without returning secret values.',
     inputSchema: objectSchema({
@@ -1271,6 +1330,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   },
   {
     name: 'audit_cookie',
+    outputSchema: OUTPUT_SCHEMAS.audit_cookie,
     title: 'Audit or serialize cookies',
     description: 'Parse a Cookie header with duplicate and percent-encoding protection, or serialize a Set-Cookie value with hardened cookiecage defaults. Parsed cookie values are redacted from the response.',
     inputSchema: objectSchema({
@@ -1284,6 +1344,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   },
   {
     name: 'audit_zip_entries',
+    outputSchema: OUTPUT_SCHEMAS.audit_zip_entries,
     title: 'Audit ZIP archive entries',
     description: 'Inspect a small base64 ZIP archive with zipcage and report traversal, polyglot, compression-ratio, encrypted-entry, duplicate-name, special-file, and metadata inconsistencies without extracting files.',
     inputSchema: objectSchema({
@@ -1293,6 +1354,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   },
   {
     name: 'redact_log',
+    outputSchema: OUTPUT_SCHEMAS.redact_log,
     title: 'Redact and sanitize logs',
     description: 'Neutralize log forging, terminal controls, secrets, credentials, sensitive object keys, optional high-precision PII patterns, and oversized structured records with logcage.',
     inputSchema: objectSchema({
@@ -1321,6 +1383,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   },
   {
     name: 'audit_cors',
+    outputSchema: OUTPUT_SCHEMAS.audit_cors,
     title: 'Audit a CORS policy',
     description: 'Lint a CORS configuration with corscage and optionally evaluate a bounded request shape for origin, method, preflight, credential, private-network, and header exposure decisions.',
     inputSchema: objectSchema({
@@ -1338,6 +1401,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   },
   {
     name: 'audit_json',
+    outputSchema: OUTPUT_SCHEMAS.audit_json,
     title: 'Audit a JSON payload',
     description: 'Inspect JSON text with jsoncage for duplicate keys, prototype pollution keys, depth, size, node count, unsafe numbers, invalid Unicode, BOM, and NUL hazards.',
     inputSchema: objectSchema({
@@ -1347,6 +1411,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   },
   {
     name: 'lint_security_code',
+    outputSchema: OUTPUT_SCHEMAS.lint_security_code,
     title: 'Lint source for security issues',
     description: 'Run sentinel-lint rules against one bounded source snippet in an isolated temporary file. The scanner never executes the snippet, never follows symlinks, and the temporary file is deleted before the tool returns.',
     inputSchema: objectSchema({

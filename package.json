@@ -58,6 +58,7 @@
     "jsoncage": "1.0.1"
   },
   "devDependencies": {
+    "ajv": "8.20.0",
     "fast-check": "4.10.3"
   }
 }

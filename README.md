@@ -167,7 +167,7 @@ Refresh the MCP server list after saving.
 | `audit_json` | `jsoncage` | Inspect JSON text for duplicate keys, prototype-pollution keys, excess depth or size, unsafe numbers, Unicode hazards and NUL hazards. | `json` |
 | `lint_security_code` | `sentinel-lint` | Scan one bounded source snippet for dangerous eval and HTML sinks, command-injection patterns, hardcoded credential shapes, insecure MCP configuration and risky GitHub Actions patterns. | `code` |
 
-Every tool accepts a JSON object and returns both MCP text content and structured content. An unsafe audit result normally has `ok: false`; it is not a tool execution failure. `isError: true` is reserved for operational failures inside the tool.
+Every tool accepts a JSON object and returns both MCP text content and structured content. Each `tools/list` definition includes an object `outputSchema` for that structured content. Only the boolean `ok` field is required; other fields depend on the tool mode and audit outcome. Package-owned report objects remain extensible. An unsafe audit result normally has `ok: false`; it is not a tool execution failure. `isError: true` is reserved for operational failures inside the tool.
 
 `lint_security_code` also has `ok: false` when it could not scan the snippet.
 

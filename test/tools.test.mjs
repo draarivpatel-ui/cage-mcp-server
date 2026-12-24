@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
 
+import Ajv from 'ajv';
 import { buildSecurityHeaders } from 'headersafe';
 import { createZipBuffer } from 'zipcage';
 
@@ -24,6 +25,8 @@ test('tools/list surface exposes exactly the ten AppSec tools with object schema
     ],
   );
   for (const tool of TOOL_DEFINITIONS) {
+    assert.equal(tool.outputSchema.type, 'object', tool.name);
+    assert.deepEqual(tool.outputSchema.required, ['ok'], tool.name);
     assert.equal(tool.inputSchema.type, 'object', tool.name);
     assert.equal(tool.inputSchema.additionalProperties, false, tool.name);
   }
@@ -410,4 +413,45 @@ test('audit_headers bounds the echoed weak value and still redacts Set-Cookie (i
   });
   assert.equal(result.weakHeaders[0].value.length, 256);
   assert.equal(JSON.stringify(result).includes(secretValue), false);
+});
+
+test('output schemas validate real benign and hostile results for every tool', async () => {
+  const zip = (name) => createZipBuffer([{ name, data: 'x' }], { validate: false }).toString('base64');
+  const cases = {
+    audit_path: [{ path: 'safe.txt' }, { path: '../escape' }],
+    audit_headers: [{ headers: buildSecurityHeaders() }, { headers: {} }],
+    audit_redirect: [{ target: '/safe' }, { target: 'https://evil.example', allowedHosts: ['example.com'] }],
+    audit_env: [{ dotenv: 'PORT=8080' }, { dotenv: 'A=1\nA=2' }],
+    audit_cookie: [{ mode: 'parse', header: 'a=1' }, { mode: 'parse', header: 'a=1; a=2' }],
+    audit_zip_entries: [{ archiveBase64: zip('safe.txt') }, { archiveBase64: zip('../escape') }],
+    redact_log: [{ text: 'token=synthetic' }, { text: 'bounded synthetic log', maxLength: 1 }],
+    audit_cors: [{ policy: { allowedOrigins: ['https://example.com'] } }, { policy: { allowedOrigins: '*', credentials: true } }],
+    audit_json: [{ json: '{"safe":true}' }, { json: '{"a":1,"a":2}' }],
+    // Lint findings are audit data: this handler always returns ok:true.
+    lint_security_code: [{ code: 'export const x = 1;' }, { code: 'eval(input);' }],
+  };
+  const ajv = new Ajv({ allErrors: true });
+  for (const tool of TOOL_DEFINITIONS) {
+    const validate = ajv.compile(tool.outputSchema);
+    for (const [index, args] of cases[tool.name].entries()) {
+      const result = await callTool(tool.name, args);
+      assert.equal(validate(JSON.parse(JSON.stringify(result))), true, `${tool.name}: ${ajv.errorsText(validate.errors)}`);
+      assert.equal(result.ok, index === 0 || tool.name === 'lint_security_code', tool.name);
+    }
+    if (tool.name === 'audit_cookie') {
+      for (const args of [
+        { mode: 'serialize', name: 'session', value: 'synthetic' },
+        { mode: 'serialize', name: 'session', value: 'x\r\ny' },
+      ]) {
+        assert.equal(validate(await callTool(tool.name, args)), true, ajv.errorsText(validate.errors));
+      }
+    }
+    if (tool.name === 'redact_log') {
+      assert.equal(validate(await callTool(tool.name, { record: { password: 'synthetic', safe: true } })), true);
+    }
+    assert.equal(validate({}), false, `${tool.name} requires ok`);
+    assert.equal(validate({ ok: 'true' }), false, `${tool.name} requires a boolean`);
+    // Operational failures use the same structuredContent envelope for all tools.
+    assert.equal(validate({ ok: false, error: { code: 'CAGE_MCP_TOOL_ERROR', reason: 'synthetic failure' } }), true);
+  }
 });

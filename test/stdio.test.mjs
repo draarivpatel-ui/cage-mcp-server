@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+
+import Ajv from 'ajv';
 
 import {
   contentLengthInput,
@@ -28,6 +32,11 @@ test('stdio server handles newline-delimited initialize, initialized notificatio
   assert.deepEqual(responses[1].result, {});
   assert.equal(responses[2].result.tools.length, 10);
   assert.ok(responses[2].result.tools.every((tool) => typeof tool.inputSchema === 'object'));
+  for (const tool of responses[2].result.tools) {
+    assert.equal(tool.outputSchema.type, 'object', tool.name);
+    assert.deepEqual(tool.outputSchema.required, ['ok'], tool.name);
+    assert.equal(tool.outputSchema.properties.ok.type, 'boolean', tool.name);
+  }
 });
 
 test('stdio server handles strict Content-Length framing and a live tool call', async () => {
@@ -131,4 +140,32 @@ test('stdio server behaves the same after initialize as before it (issue #5)', a
   assert.equal(responses[1].result.serverInfo.name, 'cage-mcp-server');
   assert.deepEqual(responses[2].result, responses[0].result);
   assert.deepEqual(responses[3].result, {});
+});
+
+test('lint operational failure carries schema-valid structured content over stdio', async () => {
+  const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'cage-schema-test-'));
+  try {
+    // A real filesystem failure, isolated to the child process on Unix and Windows.
+    const missingDirectory = path.join(temporaryDirectory, 'missing');
+    const run = await runServerInput(ndjsonInput([
+      { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+      {
+        jsonrpc: '2.0', id: 2, method: 'tools/call',
+        params: { name: 'lint_security_code', arguments: { code: 'export const x = 1;' } },
+      },
+    ]), {
+      env: { ...process.env, TMPDIR: missingDirectory, TMP: missingDirectory, TEMP: missingDirectory },
+    });
+    assert.equal(run.code, 0);
+    assert.equal(run.stderr, '');
+    const [listed, called] = parseNdjson(run.stdout);
+    const schema = listed.result.tools.find((tool) => tool.name === 'lint_security_code').outputSchema;
+    const validate = new Ajv({ allErrors: true }).compile(schema);
+    assert.equal(called.result.isError, true);
+    assert.equal(called.result.structuredContent.ok, false);
+    assert.equal(called.result.structuredContent.error.code, 'ENOENT');
+    assert.equal(validate(called.result.structuredContent), true, JSON.stringify(validate.errors));
+  } finally {
+    await rm(temporaryDirectory, { recursive: true, force: true });
+  }
 });
