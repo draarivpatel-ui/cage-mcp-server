@@ -4,10 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import Ajv from 'ajv';
 import { buildSecurityHeaders } from 'headersafe';
 
 import { handleJsonRpcMessage } from '../src/server.mjs';
-import { callTool } from '../src/tools.mjs';
+import { TOOL_DEFINITIONS, callTool } from '../src/tools.mjs';
 
 const request = (name, args) => ({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name, arguments: args } });
 const goodCsp = "default-src 'none'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
@@ -35,6 +36,8 @@ test('lint_security_code does not say ok for code it did not scan', async () => 
   assert.equal(skipped.ok, false);
   assert.equal(skipped.error.code, 'CAGE_MCP_SNIPPET_NOT_SCANNED');
   assert.equal(Object.hasOwn(skipped, 'scannedFilename'), false);
+  const { outputSchema } = TOOL_DEFINITIONS.find((tool) => tool.name === 'lint_security_code');
+  assert.equal(new Ajv().validate(outputSchema, skipped), true);
   assert.equal((await callTool('lint_security_code', { code: 'const a = 1;\n' })).ok, true);
 });
 

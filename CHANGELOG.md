@@ -16,7 +16,7 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 
 ### Added
 
-- Every tool describes its result in an `outputSchema` (#1, #18). Contributed by [atirupati7](https://github.com/atirupati7).
+- Every tool describes its result in an `outputSchema` (#1, #18). Thanks to [@atirupati7](https://github.com/atirupati7).
 - `audit_headers` reports present but weak non-CSP baseline headers in `weakHeaders` (`{ header, value, baseline, reason }`) and documents the comparison rules in `headerValueRules`; stronger or equivalent values are not reported (#2).
 - `lint_security_code` uses `sentinel-lint` 0.5.0, with new rules for Dockerfiles, Compose files, agent instruction files, GitHub Actions and MCP config files. A finding can carry `related` places.
 
