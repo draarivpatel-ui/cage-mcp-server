@@ -6,6 +6,16 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-24
+
+### Security
+
+- `redact_log` uses `logcage` 1.0.4. A Telegram bot token inside the address of its API stayed readable, for example `https://api.telegram.org/bot123456789:AA.../sendMessage`. Look again at logs that hold such an address, and replace the token.
+
+### Changed
+
+- Every release also updates the entry in the MCP Registry, which still showed 1.0.0.
+
 ## [1.1.1] - 2026-12-24
 
 ### Security

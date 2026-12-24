@@ -9,7 +9,7 @@ It speaks the Model Context Protocol (MCP) over stdio. Each check comes from a p
 Node.js 18 or newer is required. For Claude Code:
 
 ```sh
-claude mcp add cage-security -- npx -y cage-mcp-server@1.1.1
+claude mcp add cage-security -- npx -y cage-mcp-server@1.1.2
 ```
 
 Other clients are under [MCP client configuration](#mcp-client-configuration). To try it without a client, send it two lines yourself:
@@ -18,7 +18,7 @@ Other clients are under [MCP client configuration](#mcp-client-configuration). T
 printf '%s\n' \
   '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"example-client","version":"1.0.0"}}}' \
   '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"audit_json","arguments":{"json":"{\"__proto__\":{\"x\":1}}"}}}' \
-  | npx -y cage-mcp-server@1.1.1
+  | npx -y cage-mcp-server@1.1.2
 ```
 
 The second answer carries this in `structuredContent`:
@@ -80,14 +80,14 @@ The process intentionally writes no startup banner. MCP clients own stdin and st
 
 ## MCP client configuration
 
-The examples use the npm executable `cage-mcp-server@1.1.1`. Pinning the exact version prevents a future package release from being selected silently.
+The examples use the npm executable `cage-mcp-server@1.1.2`. Pinning the exact version prevents a future package release from being selected silently.
 
 ### Claude Code
 
 CLI registration:
 
 ```sh
-claude mcp add cage-security -- npx -y cage-mcp-server@1.1.1
+claude mcp add cage-security -- npx -y cage-mcp-server@1.1.2
 ```
 
 Equivalent project-scoped `.mcp.json`:
@@ -97,7 +97,7 @@ Equivalent project-scoped `.mcp.json`:
   "mcpServers": {
     "cage-security": {
       "command": "npx",
-      "args": ["-y", "cage-mcp-server@1.1.1"]
+      "args": ["-y", "cage-mcp-server@1.1.2"]
     }
   }
 }
@@ -108,7 +108,7 @@ Equivalent project-scoped `.mcp.json`:
 CLI registration:
 
 ```sh
-codex mcp add cage-security -- npx -y cage-mcp-server@1.1.1
+codex mcp add cage-security -- npx -y cage-mcp-server@1.1.2
 ```
 
 Equivalent `~/.codex/config.toml` entry:
@@ -116,7 +116,7 @@ Equivalent `~/.codex/config.toml` entry:
 ```toml
 [mcp_servers.cage-security]
 command = "npx"
-args = ["-y", "cage-mcp-server@1.1.1"]
+args = ["-y", "cage-mcp-server@1.1.2"]
 startup_timeout_sec = 10
 tool_timeout_sec = 30
 ```
@@ -130,7 +130,7 @@ Add this server to the Cursor MCP configuration:
   "mcpServers": {
     "cage-security": {
       "command": "npx",
-      "args": ["-y", "cage-mcp-server@1.1.1"]
+      "args": ["-y", "cage-mcp-server@1.1.2"]
     }
   }
 }
@@ -145,7 +145,7 @@ Open the MCP config file from the Cascade MCP menu and add:
   "mcpServers": {
     "cage-security": {
       "command": "npx",
-      "args": ["-y", "cage-mcp-server@1.1.1"]
+      "args": ["-y", "cage-mcp-server@1.1.2"]
     }
   }
 }

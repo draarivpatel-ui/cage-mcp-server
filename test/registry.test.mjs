@@ -71,7 +71,7 @@ test('glama.json declares the exact GitHub maintainer contract', async () => {
 test('package.json metadata proves npm ownership and stays publish clean', async () => {
   const pkg = await readJson('package.json');
   assert.equal(pkg.mcpName, registryName);
-  assert.equal(pkg.version, '1.1.1');
+  assert.equal(pkg.version, '1.1.2');
   assert.deepEqual(pkg.bin, { 'cage-mcp-server': 'bin/cage-mcp-server.mjs' });
   assert.deepEqual(pkg.files, [
     'bin/',
@@ -123,7 +123,7 @@ test('npm pack dry run is clean, minimal and free of secret file shapes', async 
   assert.equal(reports.length, 1);
   const report = reports[0];
   assert.equal(report.name, 'cage-mcp-server');
-  assert.equal(report.version, '1.1.1');
+  assert.equal(report.version, '1.1.2');
 
   const expectedFiles = [
     'CHANGELOG.md',
