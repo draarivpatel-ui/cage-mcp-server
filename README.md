@@ -51,6 +51,7 @@ The second answer carries this in `structuredContent`:
 - A clean result means the rules found nothing. It does not prove the code or setting is secure.
 - `lint_security_code` has rules for JavaScript, TypeScript, HTML, Vue, Svelte, GitHub Actions YAML, Dockerfiles, Compose files, MCP config files and agent instruction files such as `AGENTS.md`. In any other file it only looks for hardcoded tokens. The `filename` decides which rules run.
 - For `lint_security_code`, `ok: true` means the scan ran. Read `findingsTotal` to see whether it found something.
+- `lint_security_code` can take minutes on a Dockerfile or an agent instruction file with a line of hundreds of kilobytes. The server answers nothing else until it is done.
 - `audit_path` looks only at the text of the path. It does not follow symlinks.
 - `audit_env` judges values by the name of the key. It does not notice a password inside a `DATABASE_URL`.
 - `redact_log` finds the secret shapes it knows, sensitive key names and the values you pass in `extraSecrets`. Read its output before you share it.

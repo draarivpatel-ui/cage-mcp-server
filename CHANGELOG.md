@@ -11,6 +11,7 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 ### Security
 
 - `redact_log` could leave a secret, or the first part of one, readable in its result when it was given `text`. It shortened and escaped the text before it looked for secrets. It now looks for secrets first and shortens last. Everybody who uses `redact_log` with `text` should upgrade. Look again at logs that were cleaned with 1.0.0 before you share them, and replace any secret that is still readable in one.
+- `redact_log` now removes terminal colour codes before it looks for secrets, in `text` and in `record`. With a code in front of a secret or inside it, the secret could stay readable.
 - `redact_log` now uses `logcage` 1.0.1. It also masks very long tokens, cookie headers inside JSON text, list items named in `redactPaths`, and email and IPv4 addresses at the end of a sentence.
 - `redact_log` no longer keeps the server busy for a long time on some long texts.
 
@@ -29,12 +30,13 @@ These change answers you may rely on:
 - `lint_security_code` can report findings in files that were clean before, for example a workflow job without `permissions`.
 - All ten security packages moved to their newest versions, and most tools are stricter:
   - `audit_path` (`pathcage` 1.1.0) refuses more reserved Windows names, such as `con.txt.bak`, one more invisible direction character, and text that is still encoded after the last decoding step.
-  - `audit_headers` (`headersafe` 1.1.0) reads a policy more like a browser does: names in any letter case, the first of two equal directives, and inline event handlers. Two policies joined by a comma must be checked one at a time. It accepts a cookie value in double quotes.
+  - `audit_headers` (`headersafe` 1.1.0) reads a policy more like a browser does: names in any letter case, the first of two equal directives, and inline event handlers. Two policies joined by a comma must be checked one at a time. It accepts a cookie value in double quotes. Where a browser is less strict, so is the audit: an empty directive means `'none'`, a broad source next to `'strict-dynamic'` is a warning, and `Secure` and `HttpOnly` count also with a value.
   - `audit_redirect` (`redirectcage` 1.0.1) blocks a path in `blockedPaths` also when the entry is written percent-encoded.
   - `audit_cookie` (`cookiecage` 1.0.1) refuses a domain that ends in a number.
   - `audit_zip_entries` (`zipcage` 1.0.1) finds more reserved names, more names that are equal on some systems, and more unclear archive endings.
   - `audit_cors` (`corscage` 1.0.1) refuses a malformed IPv6 origin and reports localhost wildcards that need `allowHttpLocalhost`.
-  - `audit_env` (`envcage` 1.0.1) and `audit_json` (`jsoncage` 1.0.1) give the same answers as before in our comparison.
+  - `audit_env` (`envcage` 1.0.1) refuses more placeholder values for a `secret`, such as `your_api_key_here`.
+  - `audit_json` (`jsoncage` 1.0.1) gave the same answers as before in our comparison.
 
 ### Fixed
 

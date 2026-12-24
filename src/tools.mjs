@@ -43,6 +43,8 @@ const MAX_FINDINGS_RETURNED = 200;
 const MAX_ZIP_ENTRIES_RETURNED = 100;
 const MAX_BASE64_ARCHIVE_CHARS = 1024 * 1024;
 const MAX_LOG_WORK_CHARS = 1024 * 1024;
+// Colour, cursor and hyperlink codes that tools write into logs.
+const TERMINAL_STYLE = /(?:\u001b\[|\u009b)[0-9;:]*[mGHK]|\u001b\([A-Za-z0-9]|\u001b\]8;[^\u0007\u001b\r\n]*(?:\u0007|\u001b\\)/g;
 
 function errorPayload(error) {
   return packageErrorPayload(error);
@@ -863,6 +865,21 @@ function redactPaths(rawValue) {
   });
 }
 
+// Runs before masking. A code in front of a secret, or inside it, would hide it from logcage.
+// Strip mode removes other invisible characters too, so they go first as well. Line breaks stay.
+function unstyled(value, mode) {
+  if (typeof value === 'string') {
+    const plain = value.replace(TERMINAL_STYLE, '');
+    if (mode !== 'strip') return plain;
+    return plain.split(/([\t\n\r\u2028\u2029])/)
+      .map((part, index) => (index % 2 === 1 ? part : sanitizeLogLine(part, { mode, maxLength: MAX_LOG_WORK_CHARS })))
+      .join('');
+  }
+  if (Array.isArray(value)) return value.map((entry) => unstyled(entry, mode));
+  if (!isPlainObject(value)) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, unstyled(entry, mode)]));
+}
+
 function redactLog(rawArgs) {
   const args = assertArgumentsObject(rawArgs);
   assertOnlyKeys(args, [
@@ -901,7 +918,7 @@ function redactLog(rawArgs) {
     if (hasText) {
       const text = stringValue(args.text, { maxLength: 262144, label: 'text' });
       // Same order as structured records: mask, clean, mask again, and shorten last.
-      const masked = redactSecrets(text, shared);
+      const masked = redactSecrets(unstyled(text, lineOptions.mode), shared);
       const cleaned = sanitizeLogLine(masked, { ...lineOptions, maxLength: MAX_LOG_WORK_CHARS });
       const redacted = sanitizeLogLine(redactSecrets(cleaned, shared), lineOptions);
       return {
@@ -928,7 +945,7 @@ function redactLog(rawArgs) {
       redactPaths: redactPaths(args.redactPaths),
     };
     for (const key of Object.keys(recordOptions)) if (recordOptions[key] === undefined) delete recordOptions[key];
-    const redacted = sanitizeLogRecord(args.record, recordOptions);
+    const redacted = sanitizeLogRecord(unstyled(args.record, lineOptions.mode), recordOptions);
     return {
       ok: true,
       kind: 'record',

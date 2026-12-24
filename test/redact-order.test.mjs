@@ -23,3 +23,23 @@ test('redact_log masks text with line breaks and control characters', async () =
   const hidden = await callTool('redact_log', { text: `gh\u001b[0mp_${'a1B2'.repeat(9)}` });
   assert.equal(hidden.redacted.includes('a1B2'), false);
 });
+
+test('redact_log masks secrets in coloured logs', async () => {
+  const esc = '\u001b';
+  const token = `ghp_${'a1B2'.repeat(9)}`;
+  const inputs = [
+    `first\n${esc}[32m${token}${esc}[0m`,
+    `first\npassword=${esc}[31ma1B2a1B2a1B2${esc}[0m`,
+    `first\n${esc}[1mCookie: id=a1B2a1B2a1B2`,
+    `${token.slice(0, 28)}${esc}[31m${token.slice(28)}`,
+    `Authorization: Bearer ${token.slice(4, 14)}${esc}[0m${token.slice(14)}`,
+  ];
+  for (const input of inputs) {
+    for (const args of [{ text: input }, { text: input, mode: 'strip' }, { record: { line: input } }]) {
+      const { redacted } = await callTool('redact_log', args);
+      assert.equal(JSON.stringify(redacted).includes('a1B2'), false, JSON.stringify(args));
+    }
+  }
+  const split = await callTool('redact_log', { text: `${token.slice(0, 28)}\u200b${token.slice(28)}`, mode: 'strip' });
+  assert.equal(split.redacted, '[REDACTED]');
+});

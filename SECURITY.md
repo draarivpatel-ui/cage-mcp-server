@@ -7,7 +7,7 @@
 | 1.1.x | Yes |
 | 1.0.x | No, upgrade to 1.1.0 |
 
-Security fixes land on `main` and are released as a patch version. There are no
+Security fixes land on `main` and are released as a new version. There are no
 long lived release branches.
 
 ## Reporting a vulnerability
