@@ -1,0 +1,40 @@
+name: registry
+
+# Puts server.json of a release into the MCP Registry. The registry trusts the
+# identity of this repository, so no token is stored.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  publish:
+    name: publish to the MCP Registry
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: github.event_name == 'release' || github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PUBLISHER_VERSION: v1.8.42
+      PUBLISHER_SHA256: f4d61a0bff64fb829bb9be5baaa09e9d1fa3f63ada3f25d2017ce3a4109ba694
+    steps:
+      - name: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: download mcp-publisher
+        run: |
+          curl --fail --location --silent --show-error --output "$RUNNER_TEMP/publisher.tar.gz" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/${PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz"
+          echo "${PUBLISHER_SHA256}  $RUNNER_TEMP/publisher.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/publisher.tar.gz" -C "$RUNNER_TEMP" mcp-publisher
+      - name: wait for the npm package
+        run: '"$RUNNER_TEMP/mcp-publisher" wait-for-npm'
+      - name: sign in with the identity of this repository
+        run: '"$RUNNER_TEMP/mcp-publisher" login github-oidc'
+      - name: publish
+        run: '"$RUNNER_TEMP/mcp-publisher" publish'

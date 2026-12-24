@@ -8,7 +8,7 @@ import {
 } from './validation.mjs';
 
 export const SERVER_NAME = 'cage-mcp-server';
-export const SERVER_VERSION = '1.1.1';
+export const SERVER_VERSION = '1.1.2';
 export const LATEST_PROTOCOL_VERSION = '2025-11-25';
 export const SUPPORTED_PROTOCOL_VERSIONS = Object.freeze([
   '2024-11-05',
