@@ -126,3 +126,44 @@ test('framing errors are reported the same way at every split', () => {
     }
   }
 });
+
+function assertChunkInvariant(payload, options, expected) {
+  assert.deepEqual(run([payload], options), expected, 'whole input');
+  for (let offset = 1; offset < payload.length; offset++) {
+    assert.deepEqual(run(splitAt(payload, [offset]), options), expected, `split at ${offset}`);
+  }
+  assert.deepEqual(run([...payload].map((byte) => Buffer.from([byte])), options), expected, 'bytewise');
+}
+
+test('LF-only header discards its body before the next CRLF frame at every split', () => {
+  const body = '{"id":1}';
+  const payload = Buffer.concat([Buffer.from(`Content-Length: ${body.length}\n\n${body}`), frame('{"id":2}')]);
+  assertChunkInvariant(payload, {}, [
+    ['error', 'content-length', 'Content-Length headers must terminate with CRLF CRLF'],
+    ['message', 'content-length', '{"id":2}'],
+  ]);
+});
+
+test('header byte limit rejects terminated and unterminated blocks at every split', () => {
+  const options = { maxHeaderBytes: 21 };
+  for (const ending of ['\r\n\r\n', '\n\n', '\n']) {
+    const payload = Buffer.from(`Content-Length: 0000001${ending}{"id":2}\n`);
+    assertChunkInvariant(payload, options, [
+      ['error', 'content-length', 'Content-Length header block exceeded the bounded size'],
+      ['message', 'ndjson', '{"id":2}'],
+    ]);
+  }
+});
+
+test('header text at the byte limit permits split CRLF and LF terminators', () => {
+  const header = 'Content-Length: 8';
+  const options = { maxHeaderBytes: header.length };
+  for (const maxHeaderBytes of [header.length, header.length + 1]) {
+    assertChunkInvariant(Buffer.from(`${header}\r\n\r\n{"id":1}`), { maxHeaderBytes }, [
+      ['message', 'content-length', '{"id":1}'],
+    ]);
+  }
+  assertChunkInvariant(Buffer.from(`${header}\n\n{"id":1}`), options, [
+    ['error', 'content-length', 'Content-Length headers must terminate with CRLF CRLF'],
+  ]);
+});

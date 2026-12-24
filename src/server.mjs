@@ -149,25 +149,41 @@ export class HybridJsonRpcFramer {
   }
 
   readHeader() {
-    const end = this.buffer.indexOf('\r\n\r\n');
+    const strictEnd = this.buffer.indexOf('\r\n\r\n');
+    const laxEnd = this.buffer.indexOf('\n\n');
+    const isLax = laxEnd !== -1 && (strictEnd === -1 || laxEnd < strictEnd);
+    const end = isLax ? laxEnd : strictEnd;
+
+    // A trailing delimiter prefix is not header text, even when its final bytes
+    // arrive in a later write (for example CRLF CR followed by LF).
+    let headerBytes = end;
     if (end === -1) {
-      const laxEnd = this.buffer.indexOf('\n\n');
-      if (laxEnd !== -1) {
-        const laxHeader = this.buffer.subarray(0, laxEnd).toString('latin1');
-        this.consume(laxEnd + 2);
-        const length = laxContentLength(laxHeader);
-        this.state = length === null ? 'scan' : 'discard-bytes';
-        this.discardBytes = length ?? 0;
-        this.onFramingError('Content-Length headers must terminate with CRLF CRLF', 'content-length');
-        return true;
+      let pending = 0;
+      for (const prefix of ['\r\n\r', '\r\n', '\r', '\n']) {
+        if (this.buffer.subarray(-prefix.length).equals(Buffer.from(prefix))) {
+          pending = prefix.length;
+          break;
+        }
       }
-      if (this.buffer.length > this.maxHeaderBytes) {
-        this.buffer = Buffer.alloc(0);
-        this.state = 'discard-line';
-        this.onFramingError('Content-Length header block exceeded the bounded size', 'content-length');
-        return true;
-      }
-      return false;
+      headerBytes = this.buffer.length - pending;
+    }
+    if (headerBytes > this.maxHeaderBytes) {
+      // Consume the same over-limit prefix for every chunking, then use the
+      // existing line recovery without losing later bytes from a large write.
+      this.consume(this.maxHeaderBytes + 1);
+      this.state = 'discard-line';
+      this.onFramingError('Content-Length header block exceeded the bounded size', 'content-length');
+      return true;
+    }
+    if (end === -1) return false;
+    if (isLax) {
+      const laxHeader = this.buffer.subarray(0, end).toString('latin1');
+      this.consume(end + 2);
+      const length = laxContentLength(laxHeader);
+      this.state = length === null ? 'scan' : 'discard-bytes';
+      this.discardBytes = length ?? 0;
+      this.onFramingError('Content-Length headers must terminate with CRLF CRLF', 'content-length');
+      return true;
     }
 
     const rawHeader = this.buffer.subarray(0, end).toString('latin1');
