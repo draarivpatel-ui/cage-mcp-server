@@ -41,6 +41,14 @@ test('lint_security_code does not say ok for code it did not scan', async () => 
   assert.equal((await callTool('lint_security_code', { code: 'const a = 1;\n' })).ok, true);
 });
 
+test('lint_security_code says when it could read only a part of a workflow', async () => {
+  const code = ['on: pull_request', 'permissions: {}', 'jobs:', '  a:', '    runs-on: ubuntu-latest', '    steps:',
+    '      - env:', '          T: ${{ github.event.pull_request.title }}', '        run: |', '          echo "$T', ''].join('\n');
+  const { summary, diagnostics } = await callTool('lint_security_code', { code, filename: 'ci.yml' });
+  assert.equal(summary.complete, false);
+  assert.match(diagnostics[0].message, /never closes/);
+});
+
 test('lint_security_code applies the GitHub Actions rules to workflow files', async () => {
   const code = [
     'on: pull_request_target', 'permissions: write-all', 'jobs:', '  a:', '    runs-on: ubuntu-latest', '    steps:',

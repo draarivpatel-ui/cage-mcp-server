@@ -1,6 +1,6 @@
 {
   "name": "cage-mcp-server",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "mcpName": "io.github.draarivpatel-ui/cage-mcp-server",
   "description": "Offline AppSec firewall MCP server powered by the cage security packages",
   "type": "module",
@@ -46,14 +46,14 @@
     "node": ">=18"
   },
   "dependencies": {
-    "sentinel-lint": "0.5.0",
+    "sentinel-lint": "0.6.0",
     "pathcage": "1.1.0",
     "headersafe": "1.1.0",
     "redirectcage": "1.0.1",
     "envcage": "1.0.1",
     "cookiecage": "1.0.1",
     "zipcage": "1.0.1",
-    "logcage": "1.0.2",
+    "logcage": "1.0.3",
     "corscage": "1.0.1",
     "jsoncage": "1.0.1"
   },
