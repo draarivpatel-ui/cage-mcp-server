@@ -1,4 +1,7 @@
 #!/usr/bin/env node
 import { runStdioServer } from '../src/server.mjs';
 
-runStdioServer();
+const server = runStdioServer();
+process.once('beforeExit', () => {
+  if (server.outputBroken) process.exitCode = 1;
+});
