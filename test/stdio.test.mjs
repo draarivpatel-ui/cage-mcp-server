@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { closeSync, openSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -167,5 +170,22 @@ test('lint operational failure carries schema-valid structured content over stdi
     assert.equal(validate(called.result.structuredContent), true, JSON.stringify(validate.errors));
   } finally {
     await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+});
+
+test('CLI exits unsuccessfully when stdout cannot store a response', { skip: process.platform !== 'linux' }, () => {
+  const output = openSync('/dev/full', 'w');
+  try {
+    const bin = fileURLToPath(new URL('../bin/cage-mcp-server.mjs', import.meta.url));
+    const run = spawnSync(process.execPath, [bin], {
+      input: ndjsonInput([{ jsonrpc: '2.0', id: 1, method: 'ping' }]),
+      stdio: ['pipe', output, 'pipe'],
+      timeout: 10000,
+    });
+    assert.ifError(run.error);
+    assert.equal(run.status, 1);
+    assert.equal(run.stderr.toString(), '');
+  } finally {
+    closeSync(output);
   }
 });
