@@ -17,6 +17,7 @@ import {
   parseNdjson,
   runServerInput,
 } from '../testkit/stdio.mjs';
+import { SERVER_VERSION } from '../src/server.mjs';
 
 test('stdio server handles newline-delimited initialize, initialized notification, ping and tools/list', async () => {
   const run = await runServerInput(ndjsonInput([
@@ -39,6 +40,22 @@ test('stdio server handles newline-delimited initialize, initialized notificatio
     assert.equal(tool.outputSchema.type, 'object', tool.name);
     assert.deepEqual(tool.outputSchema.required, ['ok'], tool.name);
     assert.equal(tool.outputSchema.properties.ok.type, 'boolean', tool.name);
+  }
+});
+
+test('the command prints its version and its help, and then ends', () => {
+  const command = fileURLToPath(new URL('../bin/cage-mcp-server.mjs', import.meta.url));
+  const start = (option) => spawnSync(process.execPath, [command, option], { encoding: 'utf8', timeout: 20_000 });
+  for (const option of ['--version', '-v']) {
+    const run = start(option);
+    assert.equal(run.status, 0, option);
+    assert.equal(run.stdout, `${SERVER_VERSION}\n`, option);
+  }
+  for (const option of ['--help', '-h']) {
+    const run = start(option);
+    assert.equal(run.status, 0, option);
+    assert.ok(run.stdout.startsWith(`cage-mcp-server ${SERVER_VERSION}\n`), option);
+    assert.match(run.stdout, /--version/, option);
   }
 });
 

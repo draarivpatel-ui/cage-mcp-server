@@ -76,7 +76,7 @@ npm run smoke
 node bin/cage-mcp-server.mjs
 ```
 
-The process intentionally writes no startup banner. MCP clients own stdin and stdout.
+The process intentionally writes no startup banner. MCP clients own stdin and stdout. `--version` prints the version and `--help` a short help, and both end.
 
 ## MCP client configuration
 

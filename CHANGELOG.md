@@ -12,6 +12,7 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 
 ### Added
 
+- `cage-mcp-server --version` and `--help` print the version and a short help. Before, both waited for a client without a word.
 - `lint_security_code` accepts a bounded portable relative path in `filename`, such as `k8s/deployment.yaml` or `.circleci/config.yml`, so the path-aware scanner rules can run. Bare YAML names keep their earlier meaning and are scanned as GitHub workflow files, except `.gitlab-ci.yml`, which gets the GitLab CI rules now.
 - `lint_security_code` returns `complete` and `incomplete` beside `summary.complete` and `diagnostics` when only part of a snippet could be read.
 
