@@ -6,7 +6,7 @@ It speaks the Model Context Protocol (MCP) over stdio. Each check comes from a p
 
 ## Quick start
 
-Node.js 18 or newer is required. For Claude Code:
+Node.js 18.18 or newer is required. For Claude Code:
 
 ```sh
 claude mcp add cage-security -- npx -y cage-mcp-server@1.1.2
@@ -49,7 +49,7 @@ The second answer carries this in `structuredContent`:
 ## Limits
 
 - A clean result means the rules found nothing. It does not prove the code or setting is secure.
-- `lint_security_code` uses the 97 rules of `sentinel-lint` 0.20.0. Depending on `filename`, they cover JavaScript, TypeScript, Python, HTML, Vue, Svelte, Terraform, GitHub Actions YAML, GitLab CI, CircleCI, Dockerfiles, Compose files, Kubernetes manifests and Helm charts, `package.json` and `.npmrc`, MCP config files and agent instruction files such as `AGENTS.md`. In any other file it only looks for hardcoded tokens. A bare `.yml` or `.yaml` name is checked as a GitHub workflow for compatibility. `filename` can be a portable relative path such as `k8s/deployment.yaml`, `charts/app/templates/pod.yaml` or `.circleci/config.yml` when a rule needs that path.
+- `lint_security_code` uses the 97 rules of `sentinel-lint` 0.20.0. Depending on `filename`, they cover JavaScript, TypeScript, Python, HTML, Vue, Svelte, Terraform, GitHub Actions YAML, GitLab CI, CircleCI, Dockerfiles, Compose files, Kubernetes manifests and Helm charts, `package.json` and `.npmrc`, MCP config files and agent instruction files such as `AGENTS.md`. In any other file it only looks for hardcoded tokens. A bare `.yml` or `.yaml` name is checked as a GitHub workflow for compatibility, except `.gitlab-ci.yml`, which gets the GitLab CI rules. `filename` can be a portable relative path such as `k8s/deployment.yaml`, `charts/app/templates/pod.yaml` or `.circleci/config.yml` when a rule needs that path.
 - For `lint_security_code`, `ok: true` means the scan ran. Read `findingsTotal` to see whether it found something.
 - `lint_security_code` can take minutes on a Dockerfile or an agent instruction file with a line of hundreds of kilobytes. The server answers nothing else until it is done.
 - `audit_path` looks only at the text of the path. It does not follow symlinks.

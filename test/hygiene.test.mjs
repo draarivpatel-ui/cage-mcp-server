@@ -52,7 +52,7 @@ test('package dependencies are exactly the ten pinned live security packages', a
   assert.equal(lock.packages['node_modules/fast-check'].dev, true);
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.bin['cage-mcp-server'], 'bin/cage-mcp-server.mjs');
-  assert.equal(pkg.engines.node, '>=18');
+  assert.equal(pkg.engines.node, '>=18.18');
 });
 
 test('required public repository files are present and bin is executable', async () => {

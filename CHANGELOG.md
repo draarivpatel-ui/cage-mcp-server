@@ -12,14 +12,14 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 
 ### Added
 
-- `lint_security_code` accepts a bounded portable relative path in `filename`, such as `k8s/deployment.yaml` or `.circleci/config.yml`, so the path-aware scanner rules can run. Bare YAML names keep their earlier meaning and are scanned as GitHub workflow files.
+- `lint_security_code` accepts a bounded portable relative path in `filename`, such as `k8s/deployment.yaml` or `.circleci/config.yml`, so the path-aware scanner rules can run. Bare YAML names keep their earlier meaning and are scanned as GitHub workflow files, except `.gitlab-ci.yml`, which gets the GitLab CI rules now.
 - `lint_security_code` returns `complete` and `incomplete` beside `summary.complete` and `diagnostics` when only part of a snippet could be read.
 
 ### Changed
 
 - The backing packages are `pathcage` 1.2.0, `headersafe` 1.1.1, `redirectcage` 1.0.1, `envcage` 1.1.1, `cookiecage` 1.1.0, `zipcage` 1.0.2, `logcage` 1.0.5, `corscage` 1.0.2, `jsoncage` 1.0.1 and `sentinel-lint` 0.20.0.
 - `audit_env` uses the stricter secret validation of `envcage` 1.1.1. An obvious placeholder followed only by digits, a long value made by repeating shorter text, or a long counting digit sequence can now be refused.
-- The tests use `ajv` 8.21.0 and `fast-check` 5.0.1. The fuzz suite needs Node.js 22.12 or newer; the server itself still supports Node.js 18 or newer.
+- The tests use `ajv` 8.21.0 and `fast-check` 5.0.1. The fuzz suite needs Node.js 22.12 or newer; the server itself needs Node.js 18.18 or newer, as `sentinel-lint` does.
 
 ## [1.1.2] - 2026-12-24
 

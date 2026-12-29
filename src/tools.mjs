@@ -1149,7 +1149,8 @@ async function lintSecurityCode(rawArgs) {
         include: [],
         exclude: [],
         rules: {
-          // About a whole repository, not about one snippet.
+          // About a whole repository, not about one snippet. The folder holds only the snippet, so a
+          // new rule that misses a file in a repository has to be turned off here too.
           'repo/missing-security-policy': 'off',
           // YAML without jobs is not a workflow, so it has no permissions to declare.
           ...(/\.ya?ml$/i.test(scanLocation) && !/\bjobs["']?\s*:/.test(code) ? { 'actions/missing-permissions': 'off' } : {}),
