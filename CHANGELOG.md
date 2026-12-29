@@ -8,7 +8,7 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 
 ### Security
 
-- `lint_security_code` uses `sentinel-lint` 0.20.0, with 97 rules instead of 55. It can report findings in snippets that were clean before, for example Python, Terraform, GitLab CI, CircleCI, Kubernetes and package-manifest input.
+- `lint_security_code` uses `sentinel-lint` 0.20.0, with 97 rules instead of 55. It can report findings in snippets that were clean before, for example Terraform, GitLab CI, mutable container images, Python supply-chain and deserialization weaknesses, and more Kubernetes hardening faults.
 
 ### Added
 
@@ -18,7 +18,7 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 ### Changed
 
 - The backing packages are `pathcage` 1.2.0, `headersafe` 1.1.1, `redirectcage` 1.0.1, `envcage` 1.1.1, `cookiecage` 1.1.0, `zipcage` 1.0.2, `logcage` 1.0.5, `corscage` 1.0.2, `jsoncage` 1.0.1 and `sentinel-lint` 0.20.0.
-- `audit_env` uses the stricter schema validation of `envcage` 1.1.1. An unresolved, empty or whitespace-only `${NAME}` placeholder can now be refused.
+- `audit_env` uses the stricter secret validation of `envcage` 1.1.1. An obvious placeholder followed only by digits, a long value made by repeating shorter text, or a long counting digit sequence can now be refused.
 - The tests use `ajv` 8.21.0 and `fast-check` 5.0.1. The fuzz suite needs Node.js 22.12 or newer; the server itself still supports Node.js 18 or newer.
 
 ## [1.1.2] - 2026-12-24

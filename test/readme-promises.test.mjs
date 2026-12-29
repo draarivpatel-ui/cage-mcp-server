@@ -67,7 +67,7 @@ test('lint_security_code applies the GitHub Actions rules to workflow files', as
   }
   const compose = await callTool('lint_security_code', { code: 'services:\n  web:\n    image: nginx\n', filename: 'compose.yml' });
   assert.equal(compose.ok, true);
-  assert.equal(compose.findingsTotal, 0);
+  assert.ok(compose.findings.some((finding) => finding.ruleId === 'container/compose-mutable-image'));
 });
 
 test('audit_headers judges only what it was given', async () => {
