@@ -1088,11 +1088,40 @@ function auditJson(rawArgs) {
 
 function safeSnippetFilename(rawName) {
   const name = rawName ?? 'snippet.mjs';
-  const windowsDeviceName = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name);
-  if (!/^[A-Za-z0-9._-]+$/.test(name) || name === '.' || name === '..' || name.endsWith('.') || windowsDeviceName) {
-    throw new ToolInputError('filename must be a portable basename using letters, numbers, dot, underscore or hyphen', 'filename');
+  if (
+    name.includes('\\') ||
+    name.includes('\0') ||
+    name.startsWith('/') ||
+    /^[A-Za-z]:/.test(name)
+  ) {
+    throw new ToolInputError('filename must be a portable relative path inside the temporary scan directory', 'filename');
   }
-  return name;
+  const segments = name.split('/');
+  if (segments.length > 8) {
+    throw new ToolInputError('filename must have at most 8 path segments', 'filename');
+  }
+  for (const segment of segments) {
+    const windowsDeviceName = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(segment);
+    if (!/^[A-Za-z0-9._-]+$/.test(segment) || segment === '.' || segment === '..' || segment.endsWith('.') || windowsDeviceName) {
+      throw new ToolInputError('filename path segments must use letters, numbers, dot, underscore or hyphen', 'filename');
+    }
+  }
+  return segments.join('/');
+}
+
+function snippetScanLocation(filename) {
+  const segments = filename.split('/');
+  const baseName = segments[segments.length - 1].toLowerCase();
+  const yaml = /\.ya?ml$/.test(baseName);
+  const action = /^action\.ya?ml$/.test(baseName);
+  // Bare YAML kept the GitHub Actions meaning before path-aware rules existed.
+  // A caller can now name k8s/deployment.yaml, charts/app/templates/pod.yaml,
+  // .circleci/config.yml or .github/workflows/ci.yml explicitly. GitLab CI is
+  // known by its exact root name, so it must not be moved into a workflow folder.
+  if (segments.length === 1 && yaml && !action && baseName !== '.gitlab-ci.yml') {
+    return `.github/workflows/${filename}`;
+  }
+  return filename;
 }
 
 async function lintSecurityCode(rawArgs) {
@@ -1105,17 +1134,16 @@ async function lintSecurityCode(rawArgs) {
   const filename = safeSnippetFilename(optionalString(args, 'filename', { minLength: 1, maxLength: 255 }));
   const maxFileSize = optionalInteger(args, 'maxFileSize', { min: 1, max: MAX_SNIPPET_BYTES }) ?? MAX_SNIPPET_BYTES;
 
-  const temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'cage-mcp-lint-'));
+  const temporaryDirectory = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'cage-mcp-lint-')));
   try {
     await fs.chmod(temporaryDirectory, 0o700);
-    // sentinel-lint knows a workflow by its folder, so a YAML file is scanned from there.
-    const isWorkflow = /\.ya?ml$/i.test(filename) && !/^action\.ya?ml$/i.test(filename);
-    const snippetDirectory = isWorkflow ? path.join(temporaryDirectory, '.github', 'workflows') : temporaryDirectory;
-    await fs.mkdir(snippetDirectory, { recursive: true, mode: 0o700 });
-    const snippetPath = path.join(snippetDirectory, filename);
+    const scanLocation = snippetScanLocation(filename);
+    const snippetPath = path.join(temporaryDirectory, ...scanLocation.split('/'));
+    await fs.mkdir(path.dirname(snippetPath), { recursive: true, mode: 0o700 });
     await fs.writeFile(snippetPath, code, { encoding: 'utf8', mode: 0o600 });
     const result = await scan({
-      root: isWorkflow ? temporaryDirectory : snippetPath,
+      root: temporaryDirectory,
+      pinned: true,
       config: {
         failOn: 'off',
         include: [],
@@ -1124,7 +1152,7 @@ async function lintSecurityCode(rawArgs) {
           // About a whole repository, not about one snippet.
           'repo/missing-security-policy': 'off',
           // YAML without jobs is not a workflow, so it has no permissions to declare.
-          ...(isWorkflow && !/\bjobs["']?\s*:/.test(code) ? { 'actions/missing-permissions': 'off' } : {}),
+          ...(/\.ya?ml$/i.test(scanLocation) && !/\bjobs["']?\s*:/.test(code) ? { 'actions/missing-permissions': 'off' } : {}),
         },
         plugins: [],
         maxFileSize,
@@ -1140,13 +1168,20 @@ async function lintSecurityCode(rawArgs) {
       return auditFailure({
         code: 'CAGE_MCP_SNIPPET_NOT_SCANNED',
         reason: 'the snippet was not scanned, usually because it is larger than maxFileSize',
-      }, { diagnostics: result.diagnostics, summary: result.summary });
+      }, {
+        complete: result.complete,
+        incomplete: result.incomplete,
+        diagnostics: result.diagnostics,
+        summary: result.summary,
+      });
     }
     return {
       ok: true,
       findings: findings.items,
       findingsTotal: findings.total,
       findingsTruncated: findings.truncated,
+      complete: result.complete,
+      incomplete: result.incomplete,
       diagnostics: result.diagnostics,
       summary: result.summary,
       scannedFilename: filename,
@@ -1236,7 +1271,8 @@ const OUTPUT_SCHEMAS = {
   audit_json: outputSchema({ findings: outputArray, stats: outputObject }),
   lint_security_code: outputSchema({
     findings: { type: 'array', items: outputObject, maxItems: MAX_FINDINGS_RETURNED },
-    findingsTotal: outputCount, findingsTruncated: booleanSchema, diagnostics: outputArray,
+    findingsTotal: outputCount, findingsTruncated: booleanSchema, complete: booleanSchema,
+    incomplete: outputArray, diagnostics: outputArray,
     summary: outputObject, scannedFilename: outputString,
   }),
 };
@@ -1410,7 +1446,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
     name: 'lint_security_code',
     outputSchema: OUTPUT_SCHEMAS.lint_security_code,
     title: 'Lint source for security issues',
-    description: 'Run sentinel-lint rules against one bounded source snippet in an isolated temporary file. The scanner never executes the snippet, never follows symlinks, and the temporary file is deleted before the tool returns.',
+    description: 'Run sentinel-lint rules against one bounded source snippet in an isolated temporary file. The filename can be a bounded relative path such as k8s/deployment.yaml or .circleci/config.yml so path-aware rules apply. The scanner never executes the snippet, never follows symlinks, and the temporary file is deleted before the tool returns.',
     inputSchema: objectSchema({
       code: boundedString(MAX_SNIPPET_BYTES, 1),
       filename: boundedString(255, 1),
