@@ -194,7 +194,7 @@ npm audit
 
 The test suite uses only `node:test`. It covers direct behavior for all ten tools, a good and an unsafe call to every tool through a real newline-delimited MCP stdio session, `Content-Length` stdio sessions, malformed JSON, oversized frames, prototype pollution, unknown methods, invalid arguments and repository hygiene.
 
-Runtime dependencies are intentionally limited to the ten security packages. `fast-check` and `ajv` are the only development dependencies, used only by the tests: `fast-check` for the property-based fuzz tests and `ajv` to check results against the output schemas. `fast-check` 5 needs Node.js 22.12 or newer for the fuzz suite; the server itself still runs on Node.js 18 or newer and the deterministic suite does not import `fast-check`. The fuzz suite uses seed 20261127 by default, and `FUZZ_SEED` can override it to replay a failure.
+Runtime dependencies are intentionally limited to the ten security packages. `fast-check` and `ajv` are the only development dependencies, used only by the tests: `fast-check` for the property-based fuzz tests and `ajv` to check results against the output schemas. `fast-check` 5 needs Node.js 22.12 or newer for the fuzz suite; the server itself still runs on Node.js 18.18 or newer and the deterministic suite does not import `fast-check`. The fuzz suite uses seed 20261127 by default, and `FUZZ_SEED` can override it to replay a failure.
 
 ## Repository layout
 
