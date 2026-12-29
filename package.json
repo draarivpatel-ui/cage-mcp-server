@@ -43,22 +43,22 @@
     "url": "https://github.com/draarivpatel-ui/cage-mcp-server/issues"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=18.18"
   },
   "dependencies": {
-    "sentinel-lint": "0.6.0",
-    "pathcage": "1.1.0",
-    "headersafe": "1.1.0",
+    "sentinel-lint": "0.20.0",
+    "pathcage": "1.2.0",
+    "headersafe": "1.1.1",
     "redirectcage": "1.0.1",
-    "envcage": "1.0.1",
-    "cookiecage": "1.0.1",
-    "zipcage": "1.0.1",
-    "logcage": "1.0.4",
-    "corscage": "1.0.1",
+    "envcage": "1.1.1",
+    "cookiecage": "1.1.0",
+    "zipcage": "1.0.2",
+    "logcage": "1.0.5",
+    "corscage": "1.0.2",
     "jsoncage": "1.0.1"
   },
   "devDependencies": {
-    "ajv": "8.20.0",
-    "fast-check": "4.10.3"
+    "ajv": "8.21.0",
+    "fast-check": "5.0.1"
   }
 }

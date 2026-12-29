@@ -59,6 +59,33 @@ test('lint_security_code covers container and agent files and names only the giv
   assert.ok(related.every((entry) => entry.file === 'ci.yml'));
 });
 
+
+test('lint_security_code reaches the path-aware rules of the newest scanner', async () => {
+  const gitlab = await lint('.gitlab-ci.yml', ['image: node:latest', 'test:', '  script: echo ok']);
+  assert.ok(ruleIds(gitlab).includes('gitlab/mutable-image-tag'));
+
+  const circle = await lint('.circleci/config.yml', ['orbs:', '  node: circleci/node@5', 'jobs:', '  test:', '    docker:', '      - image: cimg/base:stable']);
+  assert.ok(ruleIds(circle).includes('circleci/mutable-orb'));
+
+  const kubernetes = await lint('k8s/pod.yaml', [
+    'apiVersion: v1', 'kind: Pod', 'metadata:', '  name: bad', 'spec:', '  containers:',
+    '    - name: app', '      image: nginx', '      securityContext:', '        privileged: true',
+  ]);
+  assert.ok(ruleIds(kubernetes).includes('k8s/privileged-container'));
+
+  const terraform = await lint('main.tf', ['resource "aws_ebs_volume" "bad" {', '  encrypted = false', '}']);
+  assert.ok(ruleIds(terraform).includes('terraform/unencrypted-ebs-volume'));
+});
+
+test('lint_security_code never lets filename choose a path outside the temporary scan directory', async () => {
+  for (const filename of ['../outside.mjs', '/tmp/outside.mjs', 'a\\outside.mjs', 'a//outside.mjs', 'C:\\outside.mjs']) {
+    await assert.rejects(
+      () => callTool('lint_security_code', { code: 'export const x = 1;\n', filename }),
+      (error) => error.name === 'ToolInputError' && error.field === 'filename',
+    );
+  }
+});
+
 test('lint_security_code asks for permissions only in a workflow', async () => {
   const rule = 'actions/missing-permissions';
   assert.equal(ruleIds(await lint('values.yaml', ['replicas: 2'])).includes(rule), false);

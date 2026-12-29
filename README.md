@@ -6,7 +6,7 @@ It speaks the Model Context Protocol (MCP) over stdio. Each check comes from a p
 
 ## Quick start
 
-Node.js 18 or newer is required. For Claude Code:
+Node.js 18.18 or newer is required. For Claude Code:
 
 ```sh
 claude mcp add cage-security -- npx -y cage-mcp-server@1.1.2
@@ -49,7 +49,7 @@ The second answer carries this in `structuredContent`:
 ## Limits
 
 - A clean result means the rules found nothing. It does not prove the code or setting is secure.
-- `lint_security_code` has rules for JavaScript, TypeScript, HTML, Vue, Svelte, GitHub Actions YAML, Dockerfiles, Compose files, MCP config files and agent instruction files such as `AGENTS.md`. In any other file it only looks for hardcoded tokens. The `filename` decides which rules run.
+- `lint_security_code` uses the 97 rules of `sentinel-lint` 0.20.0. Depending on `filename`, they cover JavaScript, TypeScript, Python, HTML, Vue, Svelte, Terraform, GitHub Actions YAML, GitLab CI, CircleCI, Dockerfiles, Compose files, Kubernetes manifests and Helm charts, `package.json` and `.npmrc`, MCP config files and agent instruction files such as `AGENTS.md`. In any other file it only looks for hardcoded tokens. A bare `.yml` or `.yaml` name is checked as a GitHub workflow for compatibility, except `.gitlab-ci.yml`, which gets the GitLab CI rules. `filename` can be a portable relative path such as `k8s/deployment.yaml`, `charts/app/templates/pod.yaml` or `.circleci/config.yml` when a rule needs that path.
 - For `lint_security_code`, `ok: true` means the scan ran. Read `findingsTotal` to see whether it found something.
 - `lint_security_code` can take minutes on a Dockerfile or an agent instruction file with a line of hundreds of kilobytes. The server answers nothing else until it is done.
 - `audit_path` looks only at the text of the path. It does not follow symlinks.
@@ -63,7 +63,7 @@ The second answer carries this in `structuredContent`:
 - **No command execution:** tool input is never evaluated, passed to a shell or executed as source. `lint_security_code` writes a snippet only so `sentinel-lint` can scan it as data.
 - **Tightly bounded:** JSON-RPC frames are limited to 2 MiB, header text (excluding its terminating blank line) to 8 KiB, and every tool applies stricter input limits before calling a security package.
 - **Prototype-pollution resistant:** `__proto__`, `constructor` and `prototype` keys are rejected in the JSON-RPC envelope before arguments are used. JSON text supplied as a string can still be audited for those keys by `audit_json`.
-- **Filesystem minimization:** the server never reads or writes caller-selected paths. The only filesystem write is a mode-0600 temporary source snippet in the operating-system temporary directory for `lint_security_code`; it is removed in a `finally` block before the tool returns. ZIP archives are inspected in memory and never extracted.
+- **Filesystem minimization:** the server never reads or writes caller-selected host paths. For `lint_security_code`, the only filesystem writes are one private temporary scan directory and one mode-0600 source snippet beneath it, whose relative name can be selected only inside that directory. Both are removed in a `finally` block before the tool returns. ZIP archives are inspected in memory and never extracted.
 - **Secret minimization:** dotenv values are never returned. Parsed Cookie values are redacted. Set-Cookie audit values are redacted. Use `redact_log` before putting potentially sensitive log data into a model transcript.
 - **Fail-closed framing:** malformed JSON, invalid UTF-8, duplicate length headers, unsupported headers, oversized frames and prototype-pollution keys produce bounded JSON-RPC errors rather than process crashes.
 
@@ -157,20 +157,20 @@ Refresh the MCP server list after saving.
 
 | MCP tool | Backing package | Purpose | Required input |
 | --- | --- | --- | --- |
-| `audit_path` | `pathcage` | Lexically resolve a path inside an absolute root and report traversal, encoded traversal and length violations. No filesystem access. Percent-encoded text is decoded for the check unless `decodeCheck` is `false`. | `path` |
-| `audit_headers` | `headersafe` | Validate header names and values, audit CSP and Set-Cookie strings, and compare supplied headers with a strict baseline: missing ones in `missingRecommendedHeaders`, present but weak ones (short HSTS `max-age`, `X-Frame-Options` other than `DENY`/`SAMEORIGIN`, permissive cross-origin or referrer policies, ...) in `weakHeaders` as `{ header, value, baseline, reason }`, with the comparison rules in `headerValueRules`. Stronger values are not reported. Missing headers are reported only when `headers` is given. | one of `headers`, `csp`, `setCookie` |
-| `audit_redirect` | `redirectcage` | Evaluate relative or absolute redirect targets against explicit origin, host, protocol, query, fragment and blocked-path policy. | `target` |
-| `audit_env` | `envcage` | Parse dotenv text without expansion or interpolation, optionally validate a schema, and report secret hygiene without returning values. | `dotenv` |
-| `audit_cookie` | `cookiecage` | Parse Cookie headers with duplicate and encoding protection, or serialize a hardened Set-Cookie header. | `mode` plus mode fields |
-| `audit_zip_entries` | `zipcage` | Inspect a small base64 ZIP archive in memory for traversal, polyglot structure, compression bombs, special files, encryption and metadata inconsistencies. | `archiveBase64` |
-| `redact_log` | `logcage` | Sanitize line-forging controls and redact credentials, tokens, sensitive object keys and optional high-precision PII patterns. | exactly one of `text`, `record` |
-| `audit_cors` | `corscage` | Lint a CORS policy and optionally evaluate a bounded request for origin, method, credential, preflight and private-network behavior. | none; `policy` recommended |
-| `audit_json` | `jsoncage` | Inspect JSON text for duplicate keys, prototype-pollution keys, excess depth or size, unsafe numbers, Unicode hazards and NUL hazards. | `json` |
-| `lint_security_code` | `sentinel-lint` | Scan one bounded source snippet for dangerous eval and HTML sinks, command-injection patterns, hardcoded credential shapes, insecure MCP configuration and risky GitHub Actions patterns. | `code` |
+| `audit_path` | `pathcage` 1.2.0 | Lexically resolve a path inside an absolute root and report traversal, encoded traversal and length violations. No filesystem access. Percent-encoded text is decoded for the check unless `decodeCheck` is `false`. | `path` |
+| `audit_headers` | `headersafe` 1.1.1 | Validate header names and values, audit CSP and Set-Cookie strings, and compare supplied headers with a strict baseline: missing ones in `missingRecommendedHeaders`, present but weak ones (short HSTS `max-age`, `X-Frame-Options` other than `DENY`/`SAMEORIGIN`, permissive cross-origin or referrer policies, ...) in `weakHeaders` as `{ header, value, baseline, reason }`, with the comparison rules in `headerValueRules`. Stronger values are not reported. Missing headers are reported only when `headers` is given. | one of `headers`, `csp`, `setCookie` |
+| `audit_redirect` | `redirectcage` 1.0.1 | Evaluate relative or absolute redirect targets against explicit origin, host, protocol, query, fragment and blocked-path policy. | `target` |
+| `audit_env` | `envcage` 1.1.1 | Parse dotenv text without expansion or interpolation, optionally validate a schema, and report secret hygiene without returning values. | `dotenv` |
+| `audit_cookie` | `cookiecage` 1.1.0 | Parse Cookie headers with duplicate and encoding protection, or serialize a hardened Set-Cookie header. | `mode` plus mode fields |
+| `audit_zip_entries` | `zipcage` 1.0.2 | Inspect a small base64 ZIP archive in memory for traversal, polyglot structure, compression bombs, special files, encryption and metadata inconsistencies. | `archiveBase64` |
+| `redact_log` | `logcage` 1.0.5 | Sanitize line-forging controls and redact credentials, tokens, sensitive object keys and optional high-precision PII patterns. | exactly one of `text`, `record` |
+| `audit_cors` | `corscage` 1.0.2 | Lint a CORS policy and optionally evaluate a bounded request for origin, method, credential, preflight and private-network behavior. | none; `policy` recommended |
+| `audit_json` | `jsoncage` 1.0.1 | Inspect JSON text for duplicate keys, prototype-pollution keys, excess depth or size, unsafe numbers, Unicode hazards and NUL hazards. | `json` |
+| `lint_security_code` | `sentinel-lint` 0.20.0 | Scan one bounded source snippet for dangerous eval and HTML sinks, Python and Terraform weaknesses, command-injection patterns, hardcoded credential shapes, insecure MCP configuration, supply-chain risks and risky CI, container and Kubernetes patterns. | `code` |
 
 Every tool accepts a JSON object and returns both MCP text content and structured content. Each `tools/list` definition includes an object `outputSchema` for that structured content. Only the boolean `ok` field is required; other fields depend on the tool mode and audit outcome. Package-owned report objects remain extensible. An unsafe audit result normally has `ok: false`; it is not a tool execution failure. `isError: true` is reserved for operational failures inside the tool.
 
-`lint_security_code` also has `ok: false` when it could not scan the snippet. When it could only read a part of it, for example because a quote in a script never closes, `summary.complete` is `false` and `diagnostics` says why.
+`lint_security_code` also has `ok: false` when it could not scan the snippet. When it could only read a part of it, for example because a quote in a script never closes, `complete` and `summary.complete` are `false`, and `incomplete` and `diagnostics` say why.
 
 ## Lifecycle
 
@@ -192,9 +192,9 @@ npm run smoke
 npm audit
 ```
 
-The test suite uses only `node:test`. It covers direct behavior for all ten tools, newline-delimited and `Content-Length` stdio sessions, malformed JSON, oversized frames, prototype pollution, unknown methods, invalid arguments and repository hygiene.
+The test suite uses only `node:test`. It covers direct behavior for all ten tools, a good and an unsafe call to every tool through a real newline-delimited MCP stdio session, `Content-Length` stdio sessions, malformed JSON, oversized frames, prototype pollution, unknown methods, invalid arguments and repository hygiene.
 
-Runtime dependencies are intentionally limited to the ten security packages. `fast-check` and `ajv` are the only development dependencies, used only by the tests: `fast-check` for the property-based fuzz tests and `ajv` to check results against the output schemas. The fuzz suite uses seed 20261127 by default, and `FUZZ_SEED` can override it to replay a failure.
+Runtime dependencies are intentionally limited to the ten security packages. `fast-check` and `ajv` are the only development dependencies, used only by the tests: `fast-check` for the property-based fuzz tests and `ajv` to check results against the output schemas. `fast-check` 5 needs Node.js 22.12 or newer for the fuzz suite; the server itself still runs on Node.js 18.18 or newer and the deterministic suite does not import `fast-check`. The fuzz suite uses seed 20261127 by default, and `FUZZ_SEED` can override it to replay a failure.
 
 ## Repository layout
 

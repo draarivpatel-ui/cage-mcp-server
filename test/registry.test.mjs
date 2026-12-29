@@ -89,7 +89,7 @@ test('package.json metadata proves npm ownership and stays publish clean', async
   });
   assert.equal(pkg.homepage, `${repositoryUrl}#readme`);
   assert.deepEqual(pkg.bugs, { url: `${repositoryUrl}/issues` });
-  assert.equal(pkg.engines.node, '>=18');
+  assert.equal(pkg.engines.node, '>=18.18');
   assert.equal(Array.isArray(pkg.keywords), true);
   assert.equal(new Set(pkg.keywords).size, pkg.keywords.length);
   for (const keyword of ['mcp', 'mcp-server', 'security', 'appsec']) {

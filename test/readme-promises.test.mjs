@@ -44,8 +44,10 @@ test('lint_security_code does not say ok for code it did not scan', async () => 
 test('lint_security_code says when it could read only a part of a workflow', async () => {
   const code = ['on: pull_request', 'permissions: {}', 'jobs:', '  a:', '    runs-on: ubuntu-latest', '    steps:',
     '      - env:', '          T: ${{ github.event.pull_request.title }}', '        run: |', '          echo "$T', ''].join('\n');
-  const { summary, diagnostics } = await callTool('lint_security_code', { code, filename: 'ci.yml' });
+  const { complete, incomplete, summary, diagnostics } = await callTool('lint_security_code', { code, filename: 'ci.yml' });
+  assert.equal(complete, false);
   assert.equal(summary.complete, false);
+  assert.ok(incomplete.length > 0);
   assert.match(diagnostics[0].message, /never closes/);
 });
 
@@ -65,7 +67,7 @@ test('lint_security_code applies the GitHub Actions rules to workflow files', as
   }
   const compose = await callTool('lint_security_code', { code: 'services:\n  web:\n    image: nginx\n', filename: 'compose.yml' });
   assert.equal(compose.ok, true);
-  assert.equal(compose.findingsTotal, 0);
+  assert.ok(compose.findings.some((finding) => finding.ruleId === 'container/compose-mutable-image'));
 });
 
 test('audit_headers judges only what it was given', async () => {

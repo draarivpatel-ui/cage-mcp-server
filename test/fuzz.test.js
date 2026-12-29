@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 import { HybridJsonRpcFramer } from '../src/server.mjs';
 import { ToolInputError, assertNoDangerousKeys } from '../src/validation.mjs';

@@ -304,7 +304,6 @@ test('lint_security_code rejects Windows device names and unsafe filenames befor
     '.',
     '..',
     '../escape.mjs',
-    'dir/snippet.mjs',
     'dir\\snippet.mjs',
     '..\\escape.mjs',
     'C:\\temp\\x.mjs',
@@ -324,7 +323,7 @@ test('lint_security_code rejects Windows device names and unsafe filenames befor
 });
 
 test('lint_security_code keeps accepting .mcp.json and ordinary portable names (issue #4)', async () => {
-  for (const filename of ['.mcp.json', 'snippet.mjs', 'console.js', 'nullable.ts', 'com10.js', 'lpt0.txt', 'auxiliary.py']) {
+  for (const filename of ['.mcp.json', 'snippet.mjs', 'dir/snippet.mjs', 'console.js', 'nullable.ts', 'com10.js', 'lpt0.txt', 'auxiliary.py']) {
     const result = await callTool('lint_security_code', { code: 'export const x = 1;\n', filename });
     assert.equal(result.ok, true, filename);
     assert.equal(result.scannedFilename, filename);
